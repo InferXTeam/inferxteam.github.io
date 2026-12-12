@@ -1,0 +1,1512 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=2.0">
+  <title>InferX — Open Inference Team · Vulkan engine, spiking networks</title>
+  <meta name="description" content="InferX Open Inference Team: InferVK, a hand-written Vulkan compute engine for diffusion, LLM and audio inference (98 GLSL kernels, v0.5.2), and VSNN / HCE, a backpropagation-free spiking network on the GPU.">
+  <meta name="theme-color" content="#121317">
+  <link rel="canonical" href="https://inferxteam.github.io/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="InferX — Open Inference Team">
+  <meta property="og:description" content="Pure-Vulkan inference and backpropagation-free spiking networks, measured on a Radeon RX 580. No CUDA, no PyTorch, no vendor lock-in.">
+  <meta property="og:url" content="https://inferxteam.github.io/">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHdpZHRoPSIzOTMuODE1NzkiIGhlaWdodD0iMzIxLjE0OTM4IiB2aWV3Qm94PSIwLDAsMzkzLjgxNTc5LDMyMS4xNDkzOCI+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTQzLjA5MjExLC0xOS40MjUzMSkiPjxnIHN0cm9rZT0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIwIiBzdHJva2UtbWl0ZXJsaW1pdD0iMTAiPjxwYXRoIGQ9Ik0xNjAuNTU5NDEsMTgxLjE0Nzc0bC0xMTcuNDY3MzEsLTE2MC4wMzkzNWg1Mi4wMzI1bDExNy40NjczMSwxNjAuMDM5MzV6IiBmaWxsPSIjYmZjYWNmIi8+PHBhdGggZD0iTTIzOS4wMDE2OCwyMTguMzc3MTZsODguNDUzMDEsMTIwLjYyMDc5aC01Mi4wMzI1bC04OC40NTMwMSwtMTIwLjYyMDc5eiIgZmlsbD0iIzU1N2JhZiIvPjxwYXRoIGQ9Ik0yMTIuNTkxOTEsMTgwLjUzNTM0bC0xMTcuNDY3MzEsMTYwLjAzOTM1aC01Mi4wMzI1bDExNy40NjczMSwtMTYwLjAzOTM1eiIgZmlsbD0iI2JmY2FjZiIvPjxwYXRoIGQ9Ik0yMDMuNDc5MzYsMTkuNDI1MzFsMjMzLjQyODUzLDMxNy44ODMxNWgtNTIuMDMyNWwtMjMzLjQyODUzLC0zMTcuODgzMTV6IiBmaWxsPSIjNTU3YmFmIi8+PC9nPjwvZz48L3N2Zz48IS0tcm90YXRpb25DZW50ZXI6MTk2LjkwNzg5MzM3ODM3ODI4OjE2MC41NzQ2ODkxMjQ5Nzc5LS0+">
+  <link rel="stylesheet" href="tailwind.css">
+  <link rel="stylesheet" href="fonts/fonts.css">
+  <link rel="stylesheet" href="fonts/icons.css">
+  <script src="vendor/three.min.js"></script>
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+    #css3d-camera {
+      transform-style: preserve-3d;
+    }
+    .spatial-node {
+      position: absolute;
+      top: 0;
+      left: 0;
+      transform-style: preserve-3d;
+      backface-visibility: hidden;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: geometricPrecision;
+      transition: opacity 280ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .tile-surface {
+      transition: border-color 260ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 260ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .spatial-node.is-focused .tile-surface {
+      box-shadow: 0 0 0 1px rgba(142, 183, 246, 0.22), 0 24px 60px -16px rgba(0, 0, 0, 0.72);
+    }
+    .fx-btn {
+      position: relative;
+      transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), border-color 220ms ease, background-color 220ms ease, color 220ms ease;
+    }
+    .fx-btn::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 1px;
+      background: #e6f0ff;
+      transform: scaleX(0);
+      transform-origin: left center;
+      transition: transform 280ms cubic-bezier(0.16, 1, 0.3, 1);
+      pointer-events: none;
+    }
+    .fx-btn:hover::after {
+      transform: scaleX(1);
+    }
+    .fx-btn:active {
+      transform: scale(0.975);
+    }
+    @media (hover: hover) and (pointer: fine) {
+      * { cursor: none !important; }
+    }
+    ::selection { background: rgba(85, 123, 175, 0.35); color: inherit; }
+    button, a, input, textarea, select, [role="button"], label {
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    /* Pure Square Cursor (Dark Theme) */
+    .cursor-dot {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 12px;
+      height: 12px;
+      background: transparent;
+      border: 1.5px solid rgba(230, 240, 255, 0.85);
+      border-radius: 0;
+      box-sizing: border-box;
+      pointer-events: none;
+      z-index: 99999;
+      transform: translate3d(-50%, -50%, 0);
+      transition:
+        width 0.2s cubic-bezier(0.2, 0.8, 0.2, 1),
+        height 0.2s cubic-bezier(0.2, 0.8, 0.2, 1),
+        border-radius 0.2s cubic-bezier(0.2, 0.8, 0.2, 1),
+        background-color 0.2s ease,
+        border-color 0.2s ease,
+        opacity 0.3s ease;
+    }
+    .cursor-dot.is-snap {
+      transform: none;
+      background-color: rgba(142, 183, 246, 0.08);
+      border: 1.5px solid rgba(142, 183, 246, 0.55);
+      border-radius: 0 !important;
+      box-sizing: border-box;
+    }
+    .cursor-dot.is-caret {
+      background-color: rgba(230, 240, 255, 0.85);
+      border-radius: 0 !important;
+      border: none;
+    }
+    .cursor-dot.is-pressed { background-color: rgba(230, 240, 255, 0.25); border-color: #e6f0ff; }
+    .cursor-dot.is-pressed.is-snap {
+      background-color: rgba(142, 183, 246, 0.16);
+      border-color: rgba(230, 240, 255, 0.85);
+    }
+    .cursor-dot.is-idle { opacity: 0; }
+    /* Geometric Click Shockwave */
+    .click-pulse-ring {
+      position: fixed;
+      pointer-events: none;
+      z-index: 95;
+      width: 10px;
+      height: 10px;
+      border: 1px solid rgba(230, 240, 255, 0.9);
+      transform: translate(-50%, -50%) scale(1);
+      animation: pulseRingOut 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    .click-pulse-cross {
+      position: fixed;
+      pointer-events: none;
+      z-index: 95;
+      width: 18px;
+      height: 18px;
+      transform: translate(-50%, -50%) scale(0.6) rotate(0deg);
+      border-top: 1px solid rgba(142, 183, 246, 0.85);
+      border-bottom: 1px solid rgba(142, 183, 246, 0.85);
+      animation: pulseCrossOut 460ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes pulseRingOut {
+      0%   { opacity: 0.95; transform: translate(-50%, -50%) scale(1); }
+      100% { opacity: 0;    transform: translate(-50%, -50%) scale(5.2); }
+    }
+    @keyframes pulseCrossOut {
+      0%   { opacity: 0.9; transform: translate(-50%, -50%) scale(0.7) rotate(0deg); }
+      100% { opacity: 0;   transform: translate(-50%, -50%) scale(2.8) rotate(45deg); }
+    }
+    @media (hover: none), (pointer: coarse) {
+      .cursor-dot { display: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-dark-surface text-dark-on-surface font-body antialiased selection:bg-inferx-blue selection:text-inferx-ice overflow-hidden">
+
+  <div id="spatial-root" class="relative w-full min-h-[1024px] overflow-hidden bg-dark-surface select-none" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Layer 1: Real Three.js WebGL Scene -->
+    <canvas id="webgl-canvas" class="absolute inset-0 w-full h-full block pointer-events-none z-0"></canvas>
+
+    <!-- Layer 2: True 3D Projected HTML Stage -->
+    <div id="css3d-viewport" class="absolute inset-0 overflow-hidden z-10 pointer-events-none" style="perspective: 1200px;">
+      <div id="css3d-camera" class="w-full h-full relative">
+
+        <!-- FLOATING HEADER (Logo + build stamp + Team GitHub) -->
+        <header id="floating-header" class="spatial-node pointer-events-auto rounded-none bg-dark-surface-container-lowest border border-dark-primary px-sm md:px-md py-xs md:py-sm flex items-center justify-between gap-md">
+          <a href="#" onclick="event.preventDefault(); event.stopPropagation(); goTo(0, 0);" class="flex items-center gap-sm min-w-0 hover:opacity-90 transition-opacity fx-btn" aria-label="InferX Home">
+            <img src="data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHdpZHRoPSIzOTMuODE1NzkiIGhlaWdodD0iMzIxLjE0OTM4IiB2aWV3Qm94PSIwLDAsMzkzLjgxNTc5LDMyMS4xNDkzOCI+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTQzLjA5MjExLC0xOS40MjUzMSkiPjxnIHN0cm9rZT0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIwIiBzdHJva2UtbWl0ZXJsaW1pdD0iMTAiPjxwYXRoIGQ9Ik0xNjAuNTU5NDEsMTgxLjE0Nzc0bC0xMTcuNDY3MzEsLTE2MC4wMzkzNWg1Mi4wMzI1bDExNy40NjczMSwxNjAuMDM5MzV6IiBmaWxsPSIjYmZjYWNmIi8+PHBhdGggZD0iTTIzOS4wMDE2OCwyMTguMzc3MTZsODguNDUzMDEsMTIwLjYyMDc5aC01Mi4wMzI1bC04OC40NTMwMSwtMTIwLjYyMDc5eiIgZmlsbD0iIzU1N2JhZiIvPjxwYXRoIGQ9Ik0yMTIuNTkxOTEsMTgwLjUzNTM0bC0xMTcuNDY3MzEsMTYwLjAzOTM1aC01Mi4wMzI1bDExNy40NjczMSwtMTYwLjAzOTM1eiIgZmlsbD0iI2JmY2FjZiIvPjxwYXRoIGQ9Ik0yMDMuNDc5MzYsMTkuNDI1MzFsMjMzLjQyODUzLDMxNy44ODMxNWgtNTIuMDMyNWwtMjMzLjQyODUzLC0zMTcuODgzMTV6IiBmaWxsPSIjNTU3YmFmIi8+PC9nPjwvZz48L3N2Zz48IS0tcm90YXRpb25DZW50ZXI6MTk2LjkwNzg5MzM3ODM3ODI4OjE2MC41NzQ2ODkxMjQ5Nzc5LS0+" alt class="h-5 w-5 block shrink-0">
+            <img src="data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHdpZHRoPSI1NjAuNTY5NzMiIGhlaWdodD0iMTIwLjg2NzMiIHZpZXdCb3g9IjAsMCw1NjAuNTY5NzMsMTIwLjg2NzMiPjxnIHRyYW5zZm9ybT0idHJhbnNsYXRlKDQwLjI4NDg3LC0xMTkuNTY2MzUpIj48ZyBzdHJva2U9Im5vbmUiIHN0cm9rZS1taXRlcmxpbWl0PSIxMCI+PHBhdGggZD0iTTE4LjAwOTM3LDE1MS4yNDQxM2wtMC4zOTEyMyw4OC4wMjgyMmgtMTcuNjA1NjR2LTExNy43NjIxOWgxOS4xNzA1OWw1MC4zNDA0MSw2NC4yMDk3NGw5LjUyNjYxLDEyLjE5NDg0bDMuNTEzMyw0LjU4MTM4djAuNzgyNDdoMC43ODI0N3YtODEuNzY4NDNoMTcuNjA1NjV2MTE3Ljc2MjJoLTEzLjY5MzI4bC0xNi43NzIzMSwtMjEuNDE2MjlsLTEwLjA4MjE2LC0xMi43NDI1N2wtNS40NDYwMiwtNy4wNTM5OWwtNS40MDI5NywtNi42MjM2NGwtMTEuNjcwNTgsLTE0LjgzOTYxbC0xMS4yOTEwOSwtMTQuMzAzNjFsLTQuNzEwNDksLTUuODA1OTV6IiBmaWxsPSIjZTZmMGZmIiBzdHJva2Utd2lkdGg9IjEiLz48cGF0aCBkPSJNMjEzLjIzNjQsMjM5LjI3MjM1di0xMTcuNzYyMTloODIuMTU5Njd2MTYuODIzMTdoLTY0LjU1NDAydjMyLjQ3MjYzaDU4LjY4NTQ4djE2LjA0MDdoLTU4LjY4NTQ3djM2LjM4NWg2NC41NTQwM3YxNi4wNDA3eiIgZmlsbD0iI2U2ZjBmZiIgc3Ryb2tlLXdpZHRoPSIxIi8+PHBhdGggZD0iTTM2NC42NDQ5NCwxOTAuNzU5MDFjMi43MTUxOCw0LjE5Nzk3IDM1LjYwMjUzLDQ4LjUxMzMzIDM1LjYwMjUzLDQ4LjUxMzMzaC0yMi4zMDA0OGMwLDAgLTIzLjE5MjUxLC0zMS4wNTI0NSAtMzQuODIwMDYsLTQ2LjU1NzE1Yy01Ljk5NzY2LC0wLjEyOTExIC0xMS45OTkyMiwtMC4yNjIxMiAtMTcuOTk2ODgsLTAuMzkxMjNjMCwxNS42NDk0NiAwLDQ2Ljk0ODM5IDAsNDYuOTQ4MzloLTE3LjIxNDRjMCwwIDAsLTQyLjUxNTY4IDAsLTYzLjc3MTU2YzExLjc4NDA0LC0wLjA0Njk1IDQyLjg0MDQsLTAuMTQwODQgNDYuNTg0NTQsLTAuMTYwNGMzLjQxMTU5LC0wLjAxNTY1IDcuMjk2NTYsMC4xNzk5NyAxMC42MDY0MiwtMC44MTM3N2MxLjI3OTM0LC0wLjM4NzMzIDIuNDUzMDYsLTEuMDA5MzkgMy42MDMyOSwtMS42ODIzMWMzLjg4NDk4LC0yLjI4NDgyIDYuNTEwMTgsLTUuMjgxNyA4LjE3MjkzLC05LjUxMDk2YzAuOTQyODgsLTIuNDAyMTkgMS4yNTk3OCwtNC43NjUyNiAxLjIwODkyLC03LjMzMTc3Yy0wLjE1NjUsLTcuNzczODcgLTQuNDMyNzEsLTEzLjg4ODkgLTExLjg0NjY0LC0xNi40NjcxNWMtNS4wODYwNywtMS43NjgzOSAtMTAuODM3MjUsLTEuMzg4ODkgLTE2LjE1MDI0LC0xLjM5NjcyYy0zLjg0MTk1LC0wLjAwNzgyIC0zMS45NjAxMSwtMC4xNjA0IC00Mi4xNzkyMSwtMC4xOTU2MmMwLC01LjQ3NzMxIDAsLTEwLjk1NDYyIDAsLTE2LjQzMTkzYzEwLjg2NDY0LC0wLjA1NDc4IDIxLjcyNTM3LC0wLjA3NDM0IDMyLjU5MDAxLC0wLjEyNTJjMTYuMjk1LC0wLjA3ODI0IDM0LjUyMjcxLC0xLjcwNTc5IDQ2Ljc1NjY3LDExLjM3MzI1YzQuMDAyMzUsNC4yODAxMyA2LjYxOTczLDkuMzI3MDggOC4wMjAzNSwxNC45OTYwOWMyLjQyNTY2LDkuODA0MzggMS4yOTg5LDE5LjY0MDA3IC00LjE1MTAyLDI4LjI0MzM2Yy0xLjcwOTcsMi42OTE3MSAtMy44ODQ5OCw1LjM5OTA3IC02LjM4NDk4LDcuNDAyMmMtNC4zMTkyNSwzLjQ1NDYyIC0xMC4xMDE3Myw2LjE0NjMzIC0xNS41NTk0OCw3LjAzNDQ0Yy0xLjUxOCwwLjI1MDM5IC0zLjAwODYyLDAuMjk3MzQgLTQuNTQyMjYsMC4zMjQ3M3oiIGZpbGw9IiNlNmYwZmYiIHN0cm9rZS13aWR0aD0iMSIvPjxwYXRoIGQ9Ik0xMTguNTU3MTYsMjM5LjI3MjM1di0xMTcuNzYyMTloODIuMTU5Njd2MTYuODIzMTdoLTY0LjU1NDAzdjMyLjQ3MjYzaDU3LjEyMDU0djE2LjA0MDdoLTU3LjEyMDUzdjUyLjQyNTY5eiIgZmlsbD0iI2U2ZjBmZiIgc3Ryb2tlLXdpZHRoPSIxIi8+PHBhdGggZD0iTS00MC4yODQ4NywyMzkuMjcyMzV2LTExNy43NjIxOWgxOC4zODgxMnYxMTcuNzYyMnoiIGZpbGw9IiNlNmYwZmYiIHN0cm9rZS13aWR0aD0iMSIvPjxwYXRoIGQ9IiIgZmlsbD0iIzA3MTIxZCIgc3Ryb2tlLXdpZHRoPSIxIi8+PHBhdGggZD0iIiBmaWxsPSIjMDcxMzFlIiBzdHJva2Utd2lkdGg9IjEiLz48cGF0aCBkPSIiIGZpbGw9IiM1ODdkOTIiIHN0cm9rZS13aWR0aD0iMSIvPjxwYXRoIGQ9IiIgZmlsbD0iIzUxNzQ4YiIgc3Ryb2tlLXdpZHRoPSIxIi8+PHBhdGggZD0iIiBmaWxsPSIjNTY3YjkyIiBzdHJva2Utd2lkdGg9IjEiLz48cGF0aCBkPSIiIGZpbGw9IiM1NDdjOTQiIHN0cm9rZS13aWR0aD0iMSIvPjxwYXRoIGQ9Ik00NjEuMzkzMTcsMTc5LjQ3MTcxbC00Mi4wNDczMywtNTcuMjg1OTVoMTguNjI0OTlsNDIuMDQ3MzMsNTcuMjg1OTV6IiBmaWxsPSIjNTU3YmFmIiBzdHJva2Utd2lkdGg9IjAiLz48cGF0aCBkPSJNNDg2Ljc5NTc2LDE5Ny4yNTc1NGwzMS42NjE2OSw0My4xNzYxMWgtMTguNjI0OTlsLTMxLjY2MTY4LC00My4xNzYxMXoiIGZpbGw9IiM1NTdiYWYiIHN0cm9rZS13aWR0aD0iMCIvPjxwYXRoIGQ9Ik00ODAuMDE4MTYsMTc5LjI1MjVsLTQyLjA0NzMzLDU3LjI4NTk1aC0xOC42MjQ5OWw0Mi4wNDczMywtNTcuMjg1OTV6IiBmaWxsPSIjNTU3YmFmIiBzdHJva2Utd2lkdGg9IjAiLz48cGF0aCBkPSJNNDY5Ljk5ODE5LDE2Mi43NDI0NmwzMS42NjE2OCwtNDMuMTc2MTFoMTguNjI0OTlsLTMxLjY2MTY5LDQzLjE3NjExeiIgZmlsbD0iIzU1N2JhZiIgc3Ryb2tlLXdpZHRoPSIwIi8+PC9nPjwvZz48L3N2Zz48IS0tcm90YXRpb25DZW50ZXI6MjgwLjI4NDg2NzQwMjQwMjQ6NjAuNDMzNjQ5NDY4MDQ2Njk2LS0+" alt="InferX" class="h-5 block shrink-0">
+          </a>
+
+          <div class="flex items-center gap-xs shrink-0">
+            <span class="hidden sm:inline-flex items-center px-sm py-xs rounded-none bg-dark-surface-container-low border border-dark-outline-variant font-mono text-mono-sm text-inferx-silver whitespace-nowrap">v0.5.2 · 2026-12-12</span>
+            <a href="https://github.com/InferX-Open-Inference-Team" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();" class="inline-flex items-center gap-xs px-sm py-xs rounded-none bg-dark-primary text-dark-on-primary font-label text-label-md hover:bg-dark-primary whitespace-nowrap transition-colors duration-state-change fx-btn">
+              <span data-design-text-token="label-md">GitHub</span>
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_outward</span>
+            </a>
+          </div>
+        </header>
+
+        <!-- ==================== TRACK 0: INFERX OFFICIAL HOME (2 Pages) ==================== -->
+        <!-- [0, 0] Official Homepage -->
+        <section data-t="0" data-p="0" class="spatial-node pointer-events-auto flex flex-col cursor-pointer">
+          <div class="mb-1.5 flex items-center justify-between gap-xs shrink-0">
+            <span class="px-xs py-0.5 rounded-none bg-dark-surface-container-low border border-dark-primary font-mono text-mono-sm text-dark-primary" data-design-text-token="mono-sm">01 · HOME · OFFICIAL HOMEPAGE</span>
+          </div>
+          <div class="tile-surface relative rounded-sm border border-dark-primary bg-dark-surface-container-lowest flex flex-col justify-between">
+            <div class="absolute inset-0 pointer-events-none" style="background-image: repeating-linear-gradient(0deg, rgba(85,123,175,0.16) 0 1px, transparent 1px 44px), repeating-linear-gradient(90deg, rgba(85,123,175,0.16) 0 1px, transparent 1px 44px), radial-gradient(120% 90% at 22% 18%, rgba(85,123,175,0.42), rgba(18,19,23,0) 62%); opacity: 0.85;"></div>
+            <div class="absolute inset-0 pointer-events-none bg-gradient-to-t from-dark-surface-container-lowest via-dark-surface-container-lowest/80 to-dark-surface-container-lowest/45"></div>
+            <div class="relative z-10 px-md py-sm md:p-xl flex items-center justify-between gap-xs border-b border-dark-outline-variant/60">
+              <div class="flex items-center gap-sm">
+                <img src="data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHdpZHRoPSIzOTMuODE1NzkiIGhlaWdodD0iMzIxLjE0OTM4IiB2aWV3Qm94PSIwLDAsMzkzLjgxNTc5LDMyMS4xNDkzOCI+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTQzLjA5MjExLC0xOS40MjUzMSkiPjxnIHN0cm9rZT0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIwIiBzdHJva2UtbWl0ZXJsaW1pdD0iMTAiPjxwYXRoIGQ9Ik0xNjAuNTU5NDEsMTgxLjE0Nzc0bC0xMTcuNDY3MzEsLTE2MC4wMzkzNWg1Mi4wMzI1bDExNy40NjczMSwxNjAuMDM5MzV6IiBmaWxsPSIjYmZjYWNmIi8+PHBhdGggZD0iTTIzOS4wMDE2OCwyMTguMzc3MTZsODguNDUzMDEsMTIwLjYyMDc5aC01Mi4wMzI1bC04OC40NTMwMSwtMTIwLjYyMDc5eiIgZmlsbD0iIzU1N2JhZiIvPjxwYXRoIGQ9Ik0yMTIuNTkxOTEsMTgwLjUzNTM0bC0xMTcuNDY3MzEsMTYwLjAzOTM1aC01Mi4wMzI1bDExNy40NjczMSwtMTYwLjAzOTM1eiIgZmlsbD0iI2JmY2FjZiIvPjxwYXRoIGQ9Ik0yMDMuNDc5MzYsMTkuNDI1MzFsMjMzLjQyODUzLDMxNy44ODMxNWgtNTIuMDMyNWwtMjMzLjQyODUzLC0zMTcuODgzMTV6IiBmaWxsPSIjNTU3YmFmIi8+PC9nPjwvZz48L3N2Zz48IS0tcm90YXRpb25DZW50ZXI6MTk2LjkwNzg5MzM3ODM3ODI4OjE2MC41NzQ2ODkxMjQ5Nzc5LS0+" alt="InferX Emblem" class="w-7 h-7 block shrink-0">
+                <span class="font-mono text-mono-sm text-dark-primary" data-design-text-token="mono-sm">INFERX OPEN INFERENCE TEAM · CHINA</span>
+              </div>
+              <span class="px-sm py-xs rounded-none bg-dark-surface-container-low border border-dark-outline-variant font-mono text-mono-sm text-inferx-ice whitespace-nowrap shrink-0" data-design-text-token="mono-sm">OFFICIAL HOME</span>
+            </div>
+            <div class="relative z-10 p-md md:p-xl flex flex-col gap-sm md:gap-md my-auto">
+              <h1 class="font-display text-display-lg-mobile md:text-display-lg text-inferx-ice text-balance" data-design-text-token="display-lg">
+                We build the more open intelligence for everyone forever.
+              </h1>
+              <p class="font-body text-body-md md:text-body-lg text-dark-on-surface-variant max-w-2xl text-pretty" data-design-text-token="body-lg">
+                Independent open-source work on universal AI: InferVK, a hand-written Vulkan inference engine, and VSNN / HCE, a backpropagation-free spiking network. No CUDA, no PyTorch, no vendor lock-in.
+              </p>
+              <div class="flex flex-wrap items-center gap-sm pt-xs">
+                <button type="button" onclick="event.stopPropagation(); goTo(1, 0);" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center gap-sm px-md md:px-lg py-sm rounded-none bg-inferx-ice text-dark-surface border border-transparent font-label text-label-lg hover:bg-dark-primary transition-colors duration-state-change fx-btn">
+                  <span data-design-text-token="label-lg">Project: InferVK</span>
+                  <span class="material-symbols-outlined text-title-md" aria-hidden="true">east</span>
+                </button>
+                <button type="button" onclick="event.stopPropagation(); goTo(2, 0);" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center gap-sm px-md md:px-lg py-sm rounded-none bg-dark-surface-container-low text-inferx-ice border border-dark-outline-variant font-label text-label-lg hover:border-dark-primary transition-colors duration-state-change fx-btn">
+                  <span class="material-symbols-outlined text-title-md" aria-hidden="true">neurology</span>
+                  <span data-design-text-token="label-lg">Project: VSNN / HCE</span>
+                </button>
+              </div>
+            </div>
+            <div class="relative z-10 px-md md:px-xl py-sm md:py-md border-t border-dark-outline-variant/60 bg-dark-surface-container-lowest/90 grid grid-cols-1 sm:grid-cols-3 gap-sm md:gap-md">
+              <div class="flex flex-col min-w-0"><span class="font-mono text-title-md text-dark-primary tabular-nums whitespace-nowrap" data-design-text-token="title-md">InferVK</span><span class="font-body text-body-sm text-inferx-silver truncate" data-design-text-token="body-sm">v0.5.2 Etna · 98 kernels</span></div>
+              <div class="flex flex-col min-w-0"><span class="font-mono text-title-md text-inferx-ice tabular-nums whitespace-nowrap" data-design-text-token="title-md">VSNN / HCE</span><span class="font-body text-body-sm text-inferx-silver truncate" data-design-text-token="body-sm">v0.1 · 21 shaders</span></div>
+              <div class="flex flex-col min-w-0"><span class="font-mono text-title-md text-inferx-ice tabular-nums whitespace-nowrap" data-design-text-token="title-md">Measured</span><span class="font-body text-body-sm text-inferx-silver truncate" data-design-text-token="body-sm">RX 580 2048SP · 8 GB</span></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- [0, 1] 4-Stage Roadmap to Foundation & World-Leading Models -->
+        <section data-t="0" data-p="1" class="spatial-node pointer-events-auto flex flex-col cursor-pointer">
+          <div class="mb-1.5 flex items-center justify-between gap-xs shrink-0">
+            <span class="px-xs py-0.5 rounded-none bg-dark-surface-container-low border border-dark-outline-variant font-mono text-mono-sm text-inferx-ice" data-design-text-token="mono-sm">01 · HOME · ROADMAP &amp; FOUNDATION</span>
+          </div>
+          <div class="tile-surface rounded-sm border border-dark-outline-variant bg-dark-surface-container-lowest flex flex-col justify-between p-lg md:p-xl gap-md">
+            <div class="flex items-center justify-between border-b border-dark-outline-variant pb-md">
+              <div class="flex flex-col gap-xs">
+                <span class="font-mono text-mono-sm text-inferx-ice" data-design-text-token="mono-sm">HOME · PAGE 02 · LONG-TERM ROADMAP</span>
+                <h2 class="font-headline text-headline-lg text-inferx-ice" data-design-text-token="headline-lg">Scale Up, Found the Institute, Democratize AI</h2>
+              </div>
+              <span class="px-sm py-xs rounded-none bg-dark-surface-container-high border border-dark-outline-variant font-mono text-mono-sm text-inferx-ice" data-design-text-token="mono-sm">4 PHASES</span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-sm my-auto">
+              <div class="p-md rounded-none bg-dark-surface-container-low border border-dark-outline-variant flex flex-col gap-xs">
+                <span class="font-mono text-mono-sm text-dark-primary" data-design-text-token="mono-sm">PHASE 1 · CORE ENGINE (SHIPPED)</span>
+                <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">InferVK v0.5.2: 98 GLSL kernels, 103 pipelines — SDXL, GGUF LLMs, audio, text→3D. VSNN/HCE v0.1: 21 compute shaders with bit-exact CPU↔GPU parity.</p>
+              </div>
+              <div class="p-md rounded-none bg-dark-surface-container-low border border-dark-outline-variant flex flex-col gap-xs">
+                <span class="font-mono text-mono-sm text-inferx-ice" data-design-text-token="mono-sm">PHASE 2 · ARCHITECTURE &amp; MEMORY</span>
+                <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Break the byte-level plateau with continuous-state VSNN and 10× memory reduction; add encoder-decoder LLMs, Gated DeltaNet, MLA and vision towers.</p>
+              </div>
+              <div class="p-md rounded-none bg-dark-surface-container-low border border-dark-outline-variant flex flex-col gap-xs">
+                <span class="font-mono text-mono-sm text-inferx-ice" data-design-text-token="mono-sm">PHASE 3 · SCALE &amp; ECOSYSTEM</span>
+                <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Scale multi-GPU Vulkan training and inference, grow open-source toolchains, and unite contributors worldwide.</p>
+              </div>
+              <div class="p-md rounded-none bg-dark-surface-container-low border border-dark-primary flex flex-col gap-xs">
+                <span class="font-mono text-mono-sm text-inferx-ice" data-design-text-token="mono-sm">PHASE 4 · FOUNDATION &amp; FRONTIER MODELS</span>
+                <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Establish the InferX Open Intelligence Foundation and release world-leading open-weights models to help more people everywhere.</p>
+              </div>
+            </div>
+            <div class="flex items-center justify-between pt-sm border-t border-dark-outline-variant">
+              <span class="font-mono text-mono-sm text-inferx-silver" data-design-text-token="mono-sm">Goal: Inclusive intelligence accessible on every GPU</span>
+              <button type="button" onclick="event.stopPropagation(); goTo(1, 0);" class="inline-flex items-center gap-xs font-label text-label-md text-dark-primary hover:text-dark-primary fx-btn whitespace-nowrap shrink-0"><span data-design-text-token="label-md">Explore InferVK</span><span class="material-symbols-outlined text-title-md" aria-hidden="true">east</span></button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== TRACK 1: PROJECT INFERVK (4 Independent Pages) ==================== -->
+        <!-- [1, 0] InferVK Overview -->
+        <section data-t="1" data-p="0" class="spatial-node pointer-events-auto flex flex-col cursor-pointer">
+          <div class="mb-1.5 flex items-center justify-between gap-xs shrink-0">
+            <span class="px-xs py-0.5 rounded-none bg-dark-surface-container-low border border-dark-outline-variant font-mono text-mono-sm text-dark-primary" data-design-text-token="mono-sm">02 · INFERVK · OVERVIEW</span>
+          </div>
+          <div class="tile-surface relative rounded-sm border border-dark-outline-variant bg-dark-surface-container-lowest flex flex-col justify-between">
+            <div class="absolute inset-0 pointer-events-none" style="background-image: repeating-linear-gradient(60deg, rgba(85,123,175,0.14) 0 1px, transparent 1px 52px), repeating-linear-gradient(-60deg, rgba(85,123,175,0.14) 0 1px, transparent 1px 52px), radial-gradient(110% 80% at 78% 12%, rgba(85,123,175,0.38), rgba(18,19,23,0) 60%); opacity: 0.9;"></div>
+            <div class="absolute inset-0 pointer-events-none bg-gradient-to-t from-dark-surface-container-lowest via-dark-surface-container-lowest/80 to-dark-surface-container-lowest/45"></div>
+            <div class="relative z-10 px-md py-sm md:p-xl flex items-center justify-between gap-xs border-b border-dark-outline-variant/60">
+              <span class="inline-flex items-center gap-xs sm:gap-sm px-sm sm:px-md py-xs rounded-none bg-dark-surface-container-low border border-dark-outline-variant font-mono text-mono-sm text-dark-primary whitespace-nowrap">
+                <span class="inline-block w-2 h-2 rounded-none bg-dark-primary shrink-0"></span>
+                <span data-design-text-token="mono-sm">InferVK v0.5.2 · Vulkan 1.3</span>
+              </span>
+              <span class="font-mono text-mono-sm text-inferx-silver whitespace-nowrap shrink-0" data-design-text-token="mono-sm">PROJECT 01 · P01</span>
+            </div>
+            <div class="relative z-10 p-md md:p-xl flex flex-col gap-sm md:gap-md my-auto">
+              <h2 class="font-display text-display-lg-mobile md:text-display-lg text-inferx-ice text-balance" data-design-text-token="display-lg">
+                Diffusion, audio and language on one Vulkan engine.
+              </h2>
+              <p class="font-body text-body-md md:text-body-lg text-dark-on-surface-variant max-w-2xl text-pretty" data-design-text-token="body-lg">
+                98 GLSL compute kernels and 103 pipelines written directly against Vulkan — no PyTorch, no ONNX, no CUDA. SDXL txt2img / img2img / inpaint, GGUF language models, an audio chain, text→3D and an experimental Z-Image-Turbo path all run on the same engine.
+              </p>
+              <div class="flex flex-wrap items-center gap-sm pt-xs">
+                <button type="button" onclick="event.stopPropagation(); goTo(1, 1);" class="inline-flex items-center gap-sm px-md md:px-lg py-sm rounded-none bg-inferx-ice text-dark-surface border border-transparent font-label text-label-lg hover:bg-dark-primary transition-colors duration-state-change fx-btn">
+                  <span data-design-text-token="label-lg">Kernels &amp; Pipeline</span>
+                  <span class="material-symbols-outlined text-title-md" aria-hidden="true">south</span>
+                </button>
+                <a href="https://github.com/InferX-Open-Inference-Team/InferVK" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();" class="inline-flex items-center gap-sm px-md md:px-lg py-sm rounded-none bg-dark-surface-container-low text-inferx-ice border border-dark-outline-variant font-label text-label-lg hover:border-dark-primary transition-colors duration-state-change fx-btn">
+                  <span data-design-text-token="label-lg">InferVK Repo</span>
+                  <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_outward</span>
+                </a>
+              </div>
+            </div>
+            <div class="relative z-10 px-md md:px-xl py-sm md:py-md border-t border-dark-outline-variant/60 bg-dark-surface-container-lowest/90 grid grid-cols-1 sm:grid-cols-3 gap-sm md:gap-md">
+              <div class="flex flex-col min-w-0"><span class="font-mono text-title-md text-dark-primary tabular-nums whitespace-nowrap" data-design-text-token="title-md">4.2 s</span><span class="font-body text-body-sm text-inferx-silver truncate" data-design-text-token="body-sm">SDXL 768 Step</span></div>
+              <div class="flex flex-col min-w-0"><span class="font-mono text-title-md text-inferx-ice tabular-nums whitespace-nowrap" data-design-text-token="title-md">3.1 TF/s</span><span class="font-body text-body-sm text-inferx-silver truncate" data-design-text-token="body-sm">q8 GEMM</span></div>
+              <div class="flex flex-col min-w-0"><span class="font-mono text-title-md text-inferx-ice tabular-nums whitespace-nowrap" data-design-text-token="title-md">98 GLSL</span><span class="font-body text-body-sm text-inferx-silver truncate" data-design-text-token="body-sm">103 Pipelines</span></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- [1, 1] InferVK Kernels & 1-Dispatch Attention -->
+        <section data-t="1" data-p="1" class="spatial-node pointer-events-auto flex flex-col cursor-pointer">
+          <div class="mb-1.5 flex items-center justify-between gap-xs shrink-0">
+            <span class="px-xs py-0.5 rounded-none bg-dark-surface-container-low border border-dark-outline-variant font-mono text-mono-sm text-dark-primary" data-design-text-token="mono-sm">02 · INFERVK · KERNELS &amp; PIPELINE</span>
+          </div>
+          <div class="tile-surface rounded-sm border border-dark-outline-variant bg-dark-surface-container-lowest flex flex-col justify-between p-lg md:p-xl gap-md">
+            <div class="flex items-center justify-between border-b border-dark-outline-variant pb-md">
+              <div class="flex flex-col gap-xs">
+                <span class="font-mono text-mono-sm text-dark-primary" data-design-text-token="mono-sm">INFERVK · PAGE 02 · SRC/MODULES/GPU/SHADERS</span>
+                <h2 class="font-headline text-headline-lg text-inferx-ice" data-design-text-token="headline-lg">98 GLSL Kernels &amp; 1-Dispatch Attention</h2>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-md my-auto">
+              <article class="p-md rounded-none bg-dark-surface-container-low border border-dark-outline-variant flex flex-col gap-xs">
+                <span class="font-mono text-mono-sm text-dark-primary" data-design-text-token="mono-sm">fused_attn_tiled</span>
+                <h3 class="font-title text-title-md text-inferx-ice" data-design-text-token="title-md">1-Dispatch Attention</h3>
+                <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Reshape, QKᵀ, mask, online softmax, PV &amp; writeback fused in 64×64 register tiles with zero scratch buffer.</p>
+              </article>
+              <article class="p-md rounded-none bg-dark-surface-container-low border border-dark-outline-variant flex flex-col gap-xs">
+                <span class="font-mono text-mono-sm text-dark-primary" data-design-text-token="mono-sm">gemm_nt_q8_v</span>
+                <h3 class="font-title text-title-md text-inferx-ice" data-design-text-token="title-md">3.1 TFLOP/s q8 GEMM</h3>
+                <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">9216×1280×1280 in 9.65 ms with adaptive 64/128-row tiles, tuned directly on AMD RX 580.</p>
+              </article>
+              <article class="p-md rounded-none bg-dark-surface-container-low border border-dark-outline-variant flex flex-col gap-xs">
+                <span class="font-mono text-mono-sm text-inferx-ice" data-design-text-token="mono-sm">copy_nd · png_write</span>
+                <h3 class="font-title text-title-md text-inferx-ice" data-design-text-token="title-md">Ring &amp; Zero-Dep PNG</h3>
+                <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Host-to-device streaming ring (--weights-host) plus hand-written PNG/Deflate/CRC32/tEXt writer.</p>
+              </article>
+            </div>
+            <div class="flex items-center justify-between pt-sm border-t border-dark-outline-variant">
+              <span class="font-mono text-mono-sm text-inferx-silver" data-design-text-token="mono-sm">Q4_K/Q5_K/Q6_K dequantise in-kernel · MoE experts sliced per token · 16-ch Flux AE for Z-Image</span>
+              <button type="button" onclick="event.stopPropagation(); goTo(1, 2);" class="inline-flex items-center gap-xs font-label text-label-md text-dark-primary hover:text-dark-primary fx-btn whitespace-nowrap shrink-0"><span data-design-text-token="label-md">Page 03 · Benchmarks</span><span class="material-symbols-outlined text-title-md" aria-hidden="true">south</span></button>
+            </div>
+          </div>
+        </section>
+
+        <!-- [1, 2] InferVK Benchmarks & Telemetry -->
+        <section data-t="1" data-p="2" class="spatial-node pointer-events-auto flex flex-col cursor-pointer">
+          <div class="mb-1.5 flex items-center justify-between gap-xs shrink-0">
+            <span class="px-xs py-0.5 rounded-none bg-dark-surface-container-low border border-dark-outline-variant font-mono text-mono-sm text-dark-primary" data-design-text-token="mono-sm">02 · INFERVK · RX 580 BENCHMARKS</span>
+          </div>
+          <div class="tile-surface rounded-sm border border-dark-outline-variant bg-dark-surface-container-lowest flex flex-col justify-between p-lg md:p-xl gap-md">
+            <div class="flex items-center justify-between border-b border-dark-outline-variant pb-md">
+              <div class="flex flex-col gap-xs">
+                <span class="font-mono text-mono-sm text-dark-primary" data-design-text-token="mono-sm">INFERVK · PAGE 03 · OFC_KERNEL_PROFILE=1</span>
+                <h2 class="font-headline text-headline-lg text-inferx-ice" data-design-text-token="headline-lg">Measured on RX 580 2048SP (8 GB)</h2>
+              </div>
+              <span class="font-mono text-mono-sm text-inferx-ice" data-design-text-token="mono-sm">SINGLE RUNS</span>
+            </div>
+            <div class="w-full rounded-none border border-dark-outline-variant bg-dark-surface-container-low overflow-x-auto my-auto">
+              <table class="w-full text-left border-collapse">
+                <thead class="border-b border-dark-outline-variant bg-dark-surface-container">
+                  <tr>
+                    <th class="px-md py-sm font-label text-label-md text-inferx-silver"><span data-design-text-token="label-md">Workload / Telemetry</span></th>
+                    <th class="px-md py-sm font-label text-label-md text-inferx-silver text-right"><span data-design-text-token="label-md">Measured</span></th>
+                    <th class="px-md py-sm font-label text-label-md text-inferx-silver text-right"><span data-design-text-token="label-md">Notes / Ceiling</span></th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-dark-outline-variant">
+                  <tr><td class="px-md py-md font-body text-body-md text-dark-on-surface"><span data-design-text-token="body-md">SDXL 768×768 · 20 steps · CFG 3.0</span></td><td class="px-md py-md font-mono text-mono-md text-dark-primary text-right tabular-nums"><span data-design-text-token="mono-md">4.2 s/step</span></td><td class="px-md py-md font-mono text-mono-md text-inferx-ice text-right tabular-nums"><span data-design-text-token="mono-md">112 s total · 5.0 GiB</span></td></tr>
+                  <tr><td class="px-md py-md font-body text-body-md text-dark-on-surface"><span data-design-text-token="body-md">SDXL 512×512 · 2 steps</span></td><td class="px-md py-md font-mono text-mono-md text-dark-primary text-right tabular-nums"><span data-design-text-token="mono-md">1.95 s/step</span></td><td class="px-md py-md font-mono text-mono-md text-inferx-ice text-right tabular-nums"><span data-design-text-token="mono-md">3.9 s total</span></td></tr>
+                  <tr><td class="px-md py-md font-body text-body-md text-dark-on-surface"><span data-design-text-token="body-md">SDXL 640×640 · --weights-host</span></td><td class="px-md py-md font-mono text-mono-md text-dark-primary text-right tabular-nums"><span data-design-text-token="mono-md">4.6 s/step</span></td><td class="px-md py-md font-mono text-mono-md text-inferx-ice text-right tabular-nums"><span data-design-text-token="mono-md">22 steps · PCIe ring</span></td></tr>
+                  <tr><td class="px-md py-md font-body text-body-md text-dark-on-surface"><span data-design-text-token="body-md">q8 GEMM 9216×1280×1280</span></td><td class="px-md py-md font-mono text-mono-md text-dark-primary text-right tabular-nums"><span data-design-text-token="mono-md">9.65 ms</span></td><td class="px-md py-md font-mono text-mono-md text-inferx-ice text-right tabular-nums"><span data-design-text-token="mono-md">3.1 TFLOP/s</span></td></tr>
+                  <tr><td class="px-md py-md font-body text-body-md text-dark-on-surface"><span data-design-text-token="body-md">Text→3D · SDXL → TripoSR → sparse DiT</span></td><td class="px-md py-md font-mono text-mono-md text-dark-primary text-right tabular-nums"><span data-design-text-token="mono-md">~6.5 min</span></td><td class="px-md py-md font-mono text-mono-md text-inferx-ice text-right tabular-nums"><span data-design-text-token="mono-md">GLB + 4 views</span></td></tr>
+                  <tr><td class="px-md py-md font-body text-body-md text-dark-on-surface"><span data-design-text-token="body-md">Z-Image-Turbo 512² · 9 steps</span></td><td class="px-md py-md font-mono text-mono-md text-inferx-ice text-right tabular-nums"><span data-design-text-token="mono-md">runs</span></td><td class="px-md py-md font-mono text-mono-md text-inferx-silver text-right tabular-nums"><span data-design-text-token="mono-md">output unverified</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="flex items-center justify-between pt-sm border-t border-dark-outline-variant">
+              <span class="font-mono text-mono-sm text-dark-on-surface-variant" data-design-text-token="mono-sm">Windows 10 · AMD 22.x · Vulkan 1.3 · no averaging · logs in CHANGELOG.md</span>
+              <button type="button" onclick="event.stopPropagation(); goTo(1, 3);" class="inline-flex items-center gap-xs font-label text-label-md text-dark-primary hover:text-dark-primary fx-btn whitespace-nowrap shrink-0"><span data-design-text-token="label-md">Page 04 · CLI &amp; Scope</span><span class="material-symbols-outlined text-title-md" aria-hidden="true">south</span></button>
+            </div>
+          </div>
+        </section>
+
+        <!-- [1, 3] InferVK Front Ends, CLI & Compatibility -->
+        <section data-t="1" data-p="3" class="spatial-node pointer-events-auto flex flex-col cursor-pointer">
+          <div class="mb-1.5 flex items-center justify-between gap-xs shrink-0">
+            <span class="px-xs py-0.5 rounded-none bg-dark-surface-container-low border border-dark-outline-variant font-mono text-mono-sm text-dark-primary" data-design-text-token="mono-sm">02 · INFERVK · CLI &amp; COMPATIBILITY</span>
+          </div>
+          <div class="tile-surface rounded-sm border border-dark-outline-variant bg-dark-surface-container-lowest flex flex-col justify-between p-lg md:p-xl gap-md">
+            <div class="flex items-center justify-between border-b border-dark-outline-variant pb-md">
+              <div class="flex flex-col gap-xs">
+                <span class="font-mono text-mono-sm text-dark-primary" data-design-text-token="mono-sm">INFERVK · PAGE 04 · FIVE BINARIES &amp; BUILD</span>
+                <h2 class="font-headline text-headline-lg text-inferx-ice" data-design-text-token="headline-lg">Folder-Only Config &amp; Compatibility</h2>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-sm my-auto">
+              <div class="p-md rounded-none bg-dark-surface-container-low border border-dark-outline-variant flex flex-col gap-xs">
+                <span class="font-mono text-mono-sm text-dark-primary" data-design-text-token="mono-sm">RUNS TODAY (VERIFIED)</span>
+                <span class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">SDXL fp16/fp32 with LoRA merge, IP-Adapter, img2img and inpaint; GGUF Llama / Qwen2 / Qwen3 / Mixtral / Qwen2-MoE / Qwen3-MoE, Gemma 3 (experimental); audio chain; text→3D (.glb/.ply); Z-Image-Turbo (experimental).</span>
+              </div>
+              <div class="p-md rounded-none bg-dark-surface-container-low border border-dark-outline-variant flex flex-col gap-xs">
+                <span class="font-mono text-mono-sm text-inferx-ice" data-design-text-token="mono-sm">NEXT TARGETS (NOT YET)</span>
+                <span class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Encoder-only embeddings, encoder-decoder (BART / Whisper / T5), Gated DeltaNet (Qwen3.5 / Qwen3-Next), mmproj vision towers, DeepSeek MLA, SD1.5 kernel fix, speculative decoding, DoRA.</span>
+              </div>
+              <div class="md:col-span-2 p-md rounded-none bg-dark-surface-container-low border border-dark-outline-variant flex flex-col gap-xs">
+                <code class="select-text font-mono text-mono-sm text-dark-primary break-all" data-design-text-token="mono-sm">cmake -B build -DCMAKE_BUILD_TYPE=Release &amp;&amp; cmake --build build</code>
+                <code class="select-text font-mono text-mono-sm text-inferx-ice break-all" data-design-text-token="mono-sm">infervk-lm -m Qwen3-8B-Q4_K_M.gguf -p &#34;Hello&#34; -n 128</code>
+              </div>
+            </div>
+            <div class="flex items-center justify-between pt-sm border-t border-dark-outline-variant">
+              <span class="font-mono text-mono-sm text-inferx-silver" data-design-text-token="mono-sm">5 binaries: infervk · infervk-lm · infervk-audio · infervk-server · infervk-3d</span>
+              <button type="button" onclick="event.stopPropagation(); goTo(2, 0);" class="inline-flex items-center gap-xs font-label text-label-md text-dark-primary hover:text-dark-primary fx-btn whitespace-nowrap shrink-0"><span data-design-text-token="label-md">Next: VSNN / HCE</span><span class="material-symbols-outlined text-title-md" aria-hidden="true">east</span></button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== TRACK 2: PROJECT VSNN / HCE (4 Independent Pages) ==================== -->
+        <!-- [2, 0] VSNN / HCE v0.1 Overview -->
+        <section data-t="2" data-p="0" class="spatial-node pointer-events-auto flex flex-col cursor-pointer">
+          <div class="mb-1.5 flex items-center justify-between gap-xs shrink-0">
+            <span class="px-xs py-0.5 rounded-none bg-dark-surface-container-low border border-dark-outline-variant font-mono text-mono-sm text-inferx-ice" data-design-text-token="mono-sm">03 · VSNN / HCE · PROTOTYPE v0.1</span>
+          </div>
+          <div class="tile-surface rounded-sm border border-dark-outline-variant bg-dark-surface-container-lowest flex flex-col justify-between p-lg md:p-xl gap-md">
+            <div class="flex items-center justify-between border-b border-dark-outline-variant pb-md">
+              <div class="flex flex-col gap-xs">
+                <span class="font-mono text-mono-sm text-inferx-ice" data-design-text-token="mono-sm">PROJECT 02 · PAGE 01 · VSNN / HCE v0.1</span>
+                <h2 class="font-headline text-headline-lg text-inferx-ice" data-design-text-token="headline-lg">Spiking Bilinear Byte-LM</h2>
+              </div>
+              <span class="px-sm py-xs rounded-none bg-dark-surface-container-low border border-dark-outline-variant font-mono text-mono-sm text-inferx-ice" data-design-text-token="mono-sm">RESEARCH</span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-md my-auto">
+              <article class="p-md rounded-none bg-dark-surface-container-low border border-dark-outline-variant flex flex-col gap-xs">
+                <div class="flex items-center justify-between"><h3 class="font-title text-title-lg text-inferx-ice" data-design-text-token="title-lg">Proto-128 (N=128)</h3><span class="font-mono text-mono-sm text-dark-primary tabular-nums" data-design-text-token="mono-sm">109,824 params</span></div>
+                <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">32.4 MiB VRAM · 85.7 ms/window · 47.5 KB/s on RX 580 · 11,729 unit checks pass · 0.000e+00 CPU/GPU parity.</p>
+              </article>
+              <article class="p-md rounded-none bg-dark-surface-container-low border border-dark-outline-variant flex flex-col gap-xs">
+                <div class="flex items-center justify-between"><h3 class="font-title text-title-lg text-inferx-ice" data-design-text-token="title-lg">Proto-512 (N=512)</h3><span class="font-mono text-mono-sm text-inferx-ice tabular-nums" data-design-text-token="mono-sm">426,624 params</span></div>
+                <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">104.02 MiB VRAM · 570 ms/window · 7.2 KB/s · 21 Vulkan pipelines · 148 dispatches per window.</p>
+              </article>
+            </div>
+            <div class="flex items-center justify-between pt-sm border-t border-dark-outline-variant">
+              <span class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Local plasticity plus an exact readout gradient — no BPTT, no CPU fallback</span>
+              <button type="button" onclick="event.stopPropagation(); goTo(2, 1);" class="inline-flex items-center gap-xs font-label text-label-md text-dark-primary hover:text-dark-primary fx-btn whitespace-nowrap shrink-0"><span data-design-text-token="label-md">Page 02 · Architecture</span><span class="material-symbols-outlined text-title-md" aria-hidden="true">south</span></button>
+            </div>
+          </div>
+        </section>
+
+        <!-- [2, 1] VSNN Architecture & 4 Engineering Guarantees -->
+        <section data-t="2" data-p="1" class="spatial-node pointer-events-auto flex flex-col cursor-pointer">
+          <div class="mb-1.5 flex items-center justify-between gap-xs shrink-0">
+            <span class="px-xs py-0.5 rounded-none bg-dark-surface-container-low border border-dark-outline-variant font-mono text-mono-sm text-dark-primary" data-design-text-token="mono-sm">03 · VSNN / HCE · ARCHITECTURE</span>
+          </div>
+          <div class="tile-surface rounded-sm border border-dark-outline-variant bg-dark-surface-container-lowest flex flex-col justify-between p-lg md:p-xl gap-md">
+            <div class="flex items-center justify-between border-b border-dark-outline-variant pb-md">
+              <div class="flex flex-col gap-xs">
+                <span class="font-mono text-mono-sm text-dark-primary" data-design-text-token="mono-sm">VSNN / HCE · PAGE 02 · ARCHITECTURE.MD</span>
+                <h2 class="font-headline text-headline-lg text-inferx-ice" data-design-text-token="headline-lg">All Math on GPU, Bitwise Deterministic</h2>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-md my-auto">
+              <article class="p-md rounded-none bg-dark-surface-container-low border border-dark-outline-variant flex flex-col gap-xs">
+                <span class="font-mono text-mono-sm text-dark-primary" data-design-text-token="mono-sm">01 / DYNAMICS</span>
+                <h3 class="font-title text-title-md text-inferx-ice" data-design-text-token="title-md">4-State &amp; 7D Role</h3>
+                <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">[v, a, f, h] ticks (TICK=2), 7D role simplex, K=16 hybrid 3D+16D graph, rank-8 bilinear current.</p>
+              </article>
+              <article class="p-md rounded-none bg-dark-surface-container-low border border-dark-outline-variant flex flex-col gap-xs">
+                <span class="font-mono text-mono-sm text-dark-primary" data-design-text-token="mono-sm">02 / PLASTICITY</span>
+                <h3 class="font-title text-title-md text-inferx-ice" data-design-text-token="title-md">3-Factor + Tables</h3>
+                <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Exact W_out gradient + local plasticity; 4096-slot Knowledge &amp; 8192-slot Wilson Rule tables.</p>
+              </article>
+              <article class="p-md rounded-none bg-dark-surface-container-low border border-dark-outline-variant flex flex-col gap-xs">
+                <span class="font-mono text-mono-sm text-inferx-ice" data-design-text-token="mono-sm">03 / PARITY</span>
+                <h3 class="font-title text-title-md text-inferx-ice" data-design-text-token="title-md">Zero Silent Fallback</h3>
+                <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">max |GPU−CPU| = 0.000e+00 (49,152 logits), ckpt/rerun delta = 0, FNV-1a corruption rejection.</p>
+              </article>
+            </div>
+            <div class="flex items-center justify-between pt-sm border-t border-dark-outline-variant">
+              <span class="font-mono text-mono-sm text-inferx-silver" data-design-text-token="mono-sm">4 guarantees: GPU-only · Exact parity · Bitwise ckpt · Fail-loud</span>
+              <button type="button" onclick="event.stopPropagation(); goTo(2, 2);" class="inline-flex items-center gap-xs font-label text-label-md text-dark-primary hover:text-dark-primary fx-btn whitespace-nowrap shrink-0"><span data-design-text-token="label-md">Page 03 · Experiments</span><span class="material-symbols-outlined text-title-md" aria-hidden="true">south</span></button>
+            </div>
+          </div>
+        </section>
+
+        <!-- [2, 2] VSNN Measured Runs & Honest Limits -->
+        <section data-t="2" data-p="2" class="spatial-node pointer-events-auto flex flex-col cursor-pointer">
+          <div class="mb-1.5 flex items-center justify-between gap-xs shrink-0">
+            <span class="px-xs py-0.5 rounded-none bg-dark-surface-container-low border border-dark-outline-variant font-mono text-mono-sm text-inferx-ice" data-design-text-token="mono-sm">03 · VSNN / HCE · EXPERIMENTS</span>
+          </div>
+          <div class="tile-surface rounded-sm border border-dark-outline-variant bg-dark-surface-container-lowest flex flex-col justify-between p-lg md:p-xl gap-md">
+            <div class="flex items-center justify-between border-b border-dark-outline-variant pb-md">
+              <div class="flex flex-col gap-xs">
+                <span class="font-mono text-mono-sm text-inferx-ice" data-design-text-token="mono-sm">VSNN / HCE · PAGE 03 · PAPER.MD</span>
+                <h2 class="font-headline text-headline-lg text-inferx-ice" data-design-text-token="headline-lg">Measured Runs &amp; Honest Limits</h2>
+              </div>
+              <span class="font-mono text-mono-sm text-inferx-silver" data-design-text-token="mono-sm">B=64 · L=64</span>
+            </div>
+            <div class="w-full rounded-none border border-dark-outline-variant bg-dark-surface-container-low overflow-x-auto my-auto">
+              <table class="w-full text-left border-collapse">
+                <thead class="border-b border-dark-outline-variant bg-dark-surface-container">
+                  <tr>
+                    <th class="px-md py-sm font-label text-label-md text-inferx-silver"><span data-design-text-token="label-md">Corpus / Config</span></th>
+                    <th class="px-md py-sm font-label text-label-md text-inferx-silver text-right"><span data-design-text-token="label-md">Best Loss</span></th>
+                    <th class="px-md py-sm font-label text-label-md text-inferx-silver text-right"><span data-design-text-token="label-md">Throughput</span></th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-dark-outline-variant">
+                  <tr><td class="px-md py-md font-body text-body-md text-dark-on-surface"><span data-design-text-token="body-md">N=128 · Shakespeare 1.1 MB (2k win)</span></td><td class="px-md py-md font-mono text-mono-md text-dark-primary text-right tabular-nums"><span data-design-text-token="mono-md">3.2099 (4.63 bpb)</span></td><td class="px-md py-md font-mono text-mono-md text-inferx-ice text-right tabular-nums"><span data-design-text-token="mono-md">47.5 KB/s</span></td></tr>
+                  <tr><td class="px-md py-md font-body text-body-md text-dark-on-surface"><span data-design-text-token="body-md">N=128 · Zh-Wiki 128 MB (3k win)</span></td><td class="px-md py-md font-mono text-mono-md text-dark-primary text-right tabular-nums"><span data-design-text-token="mono-md">3.8772 (5.59 bpb)</span></td><td class="px-md py-md font-mono text-mono-md text-inferx-ice text-right tabular-nums"><span data-design-text-token="mono-md">47.2 KB/s</span></td></tr>
+                  <tr><td class="px-md py-md font-body text-body-md text-dark-on-surface"><span data-design-text-token="body-md">N=512 · OFC-KB 171.9 MB (2k win)</span></td><td class="px-md py-md font-mono text-mono-md text-dark-primary text-right tabular-nums"><span data-design-text-token="mono-md">4.0186 (5.80 bpb)</span></td><td class="px-md py-md font-mono text-mono-md text-inferx-ice text-right tabular-nums"><span data-design-text-token="mono-md">7.2 KB/s</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="flex flex-col gap-xs">
+              <span class="font-mono text-mono-sm text-dark-on-surface-variant" data-design-text-token="mono-sm">N=512 row: 5.4922 → 4.0186 · last-5 4.0593 · 8.19 MB seen (4.5%) · 570 ms/win · 104.02 MiB · 19 min wall</span>
+              <span class="font-mono text-mono-sm text-inferx-silver" data-design-text-token="mono-sm">Earlier N=512 logs used an unnormalised gradient scale (saturated weights) — historical, not a baseline.</span>
+            </div>
+            <div class="flex items-center justify-between pt-sm border-t border-dark-outline-variant">
+              <span class="font-mono text-mono-sm text-dark-on-surface-variant" data-design-text-token="mono-sm">Honest finding: ~4.0 nats/byte plateau at both widths</span>
+              <button type="button" onclick="event.stopPropagation(); goTo(2, 3);" class="inline-flex items-center gap-xs font-label text-label-md text-dark-primary hover:text-dark-primary fx-btn whitespace-nowrap shrink-0"><span data-design-text-token="label-md">Page 04 · CLI &amp; v0.2+</span><span class="material-symbols-outlined text-title-md" aria-hidden="true">south</span></button>
+            </div>
+          </div>
+        </section>
+
+        <!-- [2, 3] VSNN Toolchain & v0.2+ Future Targets -->
+        <section data-t="2" data-p="3" class="spatial-node pointer-events-auto flex flex-col cursor-pointer">
+          <div class="mb-1.5 flex items-center justify-between gap-xs shrink-0">
+            <span class="px-xs py-0.5 rounded-none bg-dark-surface-container-low border border-dark-outline-variant font-mono text-mono-sm text-inferx-ice" data-design-text-token="mono-sm">03 · VSNN / HCE · TOOLCHAIN &amp; v0.2+</span>
+          </div>
+          <div class="tile-surface rounded-sm border border-dark-outline-variant bg-dark-surface-container-lowest flex flex-col justify-between p-lg md:p-xl gap-md">
+            <div class="flex items-center justify-between border-b border-dark-outline-variant pb-md">
+              <div class="flex flex-col gap-xs">
+                <span class="font-mono text-mono-sm text-inferx-ice" data-design-text-token="mono-sm">VSNN / HCE · PAGE 04 · vsnn_pack &amp; ROADMAP</span>
+                <h2 class="font-headline text-headline-lg text-inferx-ice" data-design-text-token="headline-lg">Toolchain &amp; v0.2+ Targets</h2>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-sm my-auto">
+              <div class="md:col-span-2 p-md rounded-none bg-dark-surface-container-low border border-dark-outline-variant flex flex-col gap-xs">
+                <code class="select-text font-mono text-mono-sm text-dark-primary break-all" data-design-text-token="mono-sm">vsnn_pack --src &lt;utf8-tree&gt; --out corpus.bin --max-mb 128 --seed 20261212</code>
+                <code class="select-text font-mono text-mono-sm text-inferx-ice break-all" data-design-text-token="mono-sm">vsnn_vk_train --corpus corpus.bin --parity --verify --bench --generate</code>
+              </div>
+              <div class="p-md rounded-none bg-dark-surface-container-low border border-dark-outline-variant flex flex-col gap-xs">
+                <span class="font-mono text-mono-sm text-inferx-ice" data-design-text-token="mono-sm">v0.2+ · CONTINUOUS STATE</span>
+                <span class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Replace spike-only readout with continuous state and subword tokenization (3× shorter sequences).</span>
+              </div>
+              <div class="p-md rounded-none bg-dark-surface-container-low border border-dark-outline-variant flex flex-col gap-xs">
+                <span class="font-mono text-mono-sm text-inferx-ice" data-design-text-token="mono-sm">v0.2+ · 10× MEMORY TARGET</span>
+                <span class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Reduce readout &amp; e_agg VRAM by 10× to scale beyond N=512 on consumer GPUs.</span>
+              </div>
+            </div>
+            <div class="flex items-center justify-between pt-sm border-t border-dark-outline-variant">
+              <span class="font-mono text-mono-sm text-inferx-silver" data-design-text-token="mono-sm">6 CLI modes · UTF-8-safe chunking · ~3,200 B/s generation · zero Python runtime</span>
+              <button type="button" onclick="event.stopPropagation(); goTo(3, 0);" class="inline-flex items-center gap-xs font-label text-label-md text-dark-primary hover:text-dark-primary fx-btn whitespace-nowrap shrink-0"><span data-design-text-token="label-md">Next: Team &amp; Foundation</span><span class="material-symbols-outlined text-title-md" aria-hidden="true">east</span></button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== TRACK 3: TEAM & FOUNDATION (3 Independent Pages) ==================== -->
+        <!-- [3, 0] Team & Mission -->
+        <section data-t="3" data-p="0" class="spatial-node pointer-events-auto flex flex-col cursor-pointer">
+          <div class="mb-1.5 flex items-center justify-between gap-xs shrink-0">
+            <span class="px-xs py-0.5 rounded-none bg-dark-surface-container-low border border-dark-outline-variant font-mono text-mono-sm text-dark-primary" data-design-text-token="mono-sm">04 · TEAM · MISSION</span>
+          </div>
+          <div class="tile-surface rounded-sm border border-dark-outline-variant bg-dark-surface-container-lowest flex flex-col justify-between p-lg md:p-xl gap-md">
+            <div class="flex items-center justify-between border-b border-dark-outline-variant pb-md">
+              <div class="flex items-center gap-md">
+                <img src="data:image/svg+xml;base64,PHN2ZyB2ZXJzaW9uPSIxLjEiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIHdpZHRoPSIzOTMuODE1NzkiIGhlaWdodD0iMzIxLjE0OTM4IiB2aWV3Qm94PSIwLDAsMzkzLjgxNTc5LDMyMS4xNDkzOCI+PGcgdHJhbnNmb3JtPSJ0cmFuc2xhdGUoLTQzLjA5MjExLC0xOS40MjUzMSkiPjxnIHN0cm9rZT0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIwIiBzdHJva2UtbWl0ZXJsaW1pdD0iMTAiPjxwYXRoIGQ9Ik0xNjAuNTU5NDEsMTgxLjE0Nzc0bC0xMTcuNDY3MzEsLTE2MC4wMzkzNWg1Mi4wMzI1bDExNy40NjczMSwxNjAuMDM5MzV6IiBmaWxsPSIjYmZjYWNmIi8+PHBhdGggZD0iTTIzOS4wMDE2OCwyMTguMzc3MTZsODguNDUzMDEsMTIwLjYyMDc5aC01Mi4wMzI1bC04OC40NTMwMSwtMTIwLjYyMDc5eiIgZmlsbD0iIzU1N2JhZiIvPjxwYXRoIGQ9Ik0yMTIuNTkxOTEsMTgwLjUzNTM0bC0xMTcuNDY3MzEsMTYwLjAzOTM1aC01Mi4wMzI1bDExNy40NjczMSwtMTYwLjAzOTM1eiIgZmlsbD0iI2JmY2FjZiIvPjxwYXRoIGQ9Ik0yMDMuNDc5MzYsMTkuNDI1MzFsMjMzLjQyODUzLDMxNy44ODMxNWgtNTIuMDMyNWwtMjMzLjQyODUzLC0zMTcuODgzMTV6IiBmaWxsPSIjNTU3YmFmIi8+PC9nPjwvZz48L3N2Zz48IS0tcm90YXRpb25DZW50ZXI6MTk2LjkwNzg5MzM3ODM3ODI4OjE2MC41NzQ2ODkxMjQ5Nzc5LS0+" alt="InferX Emblem" class="w-9 h-9 block">
+                <div class="flex flex-col">
+                  <span class="font-mono text-mono-sm text-dark-primary" data-design-text-token="mono-sm">TEAM · PAGE 01 · INFERX OPEN INFERENCE</span>
+                  <h2 class="font-headline text-headline-md text-inferx-ice" data-design-text-token="headline-md">InferX Open Inference Team</h2>
+                </div>
+              </div>
+              <span class="font-mono text-mono-sm text-inferx-silver" data-design-text-token="mono-sm">China</span>
+            </div>
+            <p class="font-display text-headline-md text-inferx-ice text-balance my-auto" data-design-text-token="headline-md">
+              &#34;We build the more open intelligence for everyone forever.&#34;
+            </p>
+            <div class="flex items-center justify-between pt-sm border-t border-dark-outline-variant">
+              <a href="https://github.com/InferX-Open-Inference-Team" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();" class="inline-flex items-center gap-xs font-label text-label-md text-dark-primary hover:text-dark-primary fx-btn whitespace-nowrap shrink-0"><span data-design-text-token="label-md">Team GitHub</span><span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_outward</span></a>
+              <button type="button" onclick="event.stopPropagation(); goTo(3, 1);" class="inline-flex items-center gap-xs font-label text-label-md text-inferx-silver hover:text-inferx-ice fx-btn whitespace-nowrap shrink-0"><span data-design-text-token="label-md">Page 02 · Foundation Vision</span><span class="material-symbols-outlined text-title-md" aria-hidden="true">south</span></button>
+            </div>
+          </div>
+        </section>
+
+        <!-- [3, 1] Foundation Vision & Frontier Open Models -->
+        <section data-t="3" data-p="1" class="spatial-node pointer-events-auto flex flex-col cursor-pointer">
+          <div class="mb-1.5 flex items-center justify-between gap-xs shrink-0">
+            <span class="px-xs py-0.5 rounded-none bg-dark-surface-container-low border border-dark-outline-variant font-mono text-mono-sm text-inferx-ice" data-design-text-token="mono-sm">04 · TEAM · FOUNDATION VISION</span>
+          </div>
+          <div class="tile-surface rounded-sm border border-dark-outline-variant bg-dark-surface-container-lowest flex flex-col justify-between p-lg md:p-xl gap-md">
+            <div class="flex items-center justify-between border-b border-dark-outline-variant pb-md">
+              <div class="flex flex-col gap-xs">
+                <span class="font-mono text-mono-sm text-inferx-ice" data-design-text-token="mono-sm">TEAM · PAGE 02 · FUTURE FOUNDATION</span>
+                <h2 class="font-headline text-headline-lg text-inferx-ice" data-design-text-token="headline-lg">Open Foundation &amp; World-Leading Models</h2>
+              </div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-md my-auto">
+              <div class="p-md rounded-none bg-dark-surface-container-low border border-dark-outline-variant flex flex-col gap-xs">
+                <span class="font-mono text-mono-sm text-inferx-ice" data-design-text-token="mono-sm">INFERX FOUNDATION</span>
+                <span class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Grow from an open-source engineering team into an independent non-profit foundation stewarding open AI infrastructure.</span>
+              </div>
+              <div class="p-md rounded-none bg-dark-surface-container-low border border-dark-outline-variant flex flex-col gap-xs">
+                <span class="font-mono text-mono-sm text-inferx-ice" data-design-text-token="mono-sm">INCLUSIVE INTELLIGENCE</span>
+                <span class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Release world-leading open-weights models that run on everyday GPUs without CUDA lock-in — helping more people everywhere.</span>
+              </div>
+            </div>
+            <div class="flex items-center justify-between pt-sm border-t border-dark-outline-variant">
+              <span class="font-mono text-mono-sm text-inferx-silver" data-design-text-token="mono-sm">Long-term goal · Universal, open, vendor-free AI</span>
+              <button type="button" onclick="event.stopPropagation(); goTo(3, 2);" class="inline-flex items-center gap-xs font-label text-label-md text-inferx-silver hover:text-inferx-ice fx-btn whitespace-nowrap shrink-0"><span data-design-text-token="label-md">Page 03 · AGPLv3</span><span class="material-symbols-outlined text-title-md" aria-hidden="true">south</span></button>
+            </div>
+          </div>
+        </section>
+
+        <!-- [3, 2] License & Docs -->
+        <section data-t="3" data-p="2" class="spatial-node pointer-events-auto flex flex-col cursor-pointer">
+          <div class="mb-1.5 flex items-center justify-between gap-xs shrink-0">
+            <span class="px-xs py-0.5 rounded-none bg-dark-surface-container-low border border-dark-outline-variant font-mono text-mono-sm text-dark-primary" data-design-text-token="mono-sm">04 · TEAM · AGPLv3 &amp; DOCS</span>
+          </div>
+          <div class="tile-surface rounded-sm border border-dark-outline-variant bg-dark-surface-container-lowest flex flex-col justify-between p-lg md:p-xl gap-md">
+            <div class="flex items-center justify-between border-b border-dark-outline-variant pb-md">
+              <div class="flex flex-col gap-xs">
+                <span class="font-mono text-mono-sm text-dark-primary" data-design-text-token="mono-sm">TEAM · PAGE 03 · AGPLV3 &amp; DOCS</span>
+                <h2 class="font-headline text-headline-lg text-inferx-ice" data-design-text-token="headline-lg">AGPLv3, and It Means It</h2>
+              </div>
+            </div>
+            <p class="font-body text-body-md text-dark-on-surface-variant my-auto" data-design-text-token="body-md">
+              Use it, study it, ship a modified build — if you serve that build to users over a network, the source goes with it. No warranty, and no model weights are included or redistributed.
+            </p>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-xs">
+              <a href="https://github.com/InferX-Open-Inference-Team/InferVK/blob/main/README.md" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();" class="px-sm py-xs rounded-none bg-dark-surface-container-low border border-dark-outline-variant font-mono text-mono-sm text-inferx-silver hover:text-inferx-ice hover:border-dark-primary text-center fx-btn">README</a>
+              <a href="https://github.com/InferX-Open-Inference-Team/InferVK/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();" class="px-sm py-xs rounded-none bg-dark-surface-container-low border border-dark-outline-variant font-mono text-mono-sm text-inferx-silver hover:text-inferx-ice hover:border-dark-primary text-center fx-btn">CHANGELOG</a>
+              <a href="https://github.com/InferX-Open-Inference-Team/InferVK/blob/main/HANDOVER.md" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();" class="px-sm py-xs rounded-none bg-dark-surface-container-low border border-dark-outline-variant font-mono text-mono-sm text-inferx-silver hover:text-inferx-ice hover:border-dark-primary text-center fx-btn">HANDOVER</a>
+              <a href="https://github.com/InferX-Open-Inference-Team/InferVK/blob/main/LICENSE" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();" class="px-sm py-xs rounded-none bg-dark-surface-container-low border border-dark-outline-variant font-mono text-mono-sm text-inferx-silver hover:text-inferx-ice hover:border-dark-primary text-center fx-btn">LICENSE</a>
+            </div>
+            <div class="flex items-center justify-between pt-sm border-t border-dark-outline-variant">
+              <span class="font-mono text-mono-sm text-inferx-silver" data-design-text-token="mono-sm">Engine AGPL-3.0 · volk MIT · weights stay with their authors</span>
+              <button type="button" onclick="event.stopPropagation(); goTo(0, 0);" class="inline-flex items-center gap-xs font-label text-label-md text-dark-primary hover:text-dark-primary fx-btn whitespace-nowrap shrink-0"><span class="material-symbols-outlined text-title-md" aria-hidden="true">restart_alt</span><span data-design-text-token="label-md">Back to Home</span></button>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+
+    <!-- Compact 3D Camera HUD (Bottom-Right) -->
+    <aside aria-label="3D Camera Controls" class="fixed bottom-md right-md z-40 flex items-center gap-xs p-xs rounded-none bg-dark-surface-container-low border border-dark-outline-variant">
+      <button type="button" id="cam-left" class="w-8 h-8 inline-flex items-center justify-center rounded-none bg-dark-surface-container text-dark-on-surface hover:text-dark-primary fx-btn" aria-label="Previous Project">
+        <span class="material-symbols-outlined text-title-md">chevron_left</span>
+      </button>
+      <button type="button" id="cam-up" class="w-8 h-8 inline-flex items-center justify-center rounded-none bg-dark-surface-container text-dark-on-surface hover:text-dark-primary fx-btn" aria-label="Previous Page">
+        <span class="material-symbols-outlined text-title-md">keyboard_arrow_up</span>
+      </button>
+      <button type="button" id="cam-down" class="w-8 h-8 inline-flex items-center justify-center rounded-none bg-dark-surface-container text-dark-on-surface hover:text-dark-primary fx-btn" aria-label="Next Page">
+        <span class="material-symbols-outlined text-title-md">keyboard_arrow_down</span>
+      </button>
+      <button type="button" id="cam-right" class="w-8 h-8 inline-flex items-center justify-center rounded-none bg-dark-surface-container text-dark-on-surface hover:text-dark-primary fx-btn" aria-label="Next Project">
+        <span class="material-symbols-outlined text-title-md">chevron_right</span>
+      </button>
+      <span class="w-px h-5 bg-dark-outline-variant mx-xs"></span>
+      <button type="button" id="zoom-out" class="w-8 h-8 inline-flex items-center justify-center rounded-none bg-dark-surface-container text-dark-on-surface hover:text-dark-primary fx-btn" aria-label="Zoom Out">
+        <span class="material-symbols-outlined text-title-md">remove</span>
+      </button>
+      <button type="button" id="btn-overview" class="px-sm h-8 inline-flex items-center justify-center rounded-none bg-dark-surface-container text-inferx-silver hover:text-inferx-ice font-mono text-mono-sm tabular-nums fx-btn">
+        <span id="zoom-label" data-design-text-token="mono-sm">100%</span>
+      </button>
+      <button type="button" id="zoom-in" class="w-8 h-8 inline-flex items-center justify-center rounded-none bg-dark-surface-container text-dark-on-surface hover:text-dark-primary fx-btn" aria-label="Zoom In">
+        <span class="material-symbols-outlined text-title-md">add</span>
+      </button>
+    </aside>
+
+  </div>
+
+  <div class="cursor-dot" id="cursorDot" aria-hidden="true"></div>
+
+  <script>
+    (function () {
+      var root = document.getElementById('spatial-root');
+      var canvas = document.getElementById('webgl-canvas');
+      var cssViewport = document.getElementById('css3d-viewport');
+      var cssCamera = document.getElementById('css3d-camera');
+      var floatingHeader = document.getElementById('floating-header');
+      var zoomLabel = document.getElementById('zoom-label');
+      var nodeEls = Array.prototype.slice.call(document.querySelectorAll('[data-t][data-p]'));
+
+      // 4 Independent Project Tracks separated cleanly in 3D space
+      var coords = {
+        '0,0': { x: 0,    y: 0,    z: 0,   ry: 0, wd: 900, hd: 560, wm: 324, hm: 530 },
+        '0,1': { x: -25,  y: 620,  z: -25, ry: 0, wd: 860, hd: 500, wm: 324, hm: 490 },
+        '1,0': { x: 1080, y: -25,  z: 20,  ry: 0, wd: 900, hd: 560, wm: 324, hm: 530 },
+        '1,1': { x: 1050, y: 600,  z: -30, ry: 0, wd: 840, hd: 490, wm: 324, hm: 470 },
+        '1,2': { x: 1105, y: 1160, z: 25,  ry: 0, wd: 840, hd: 500, wm: 324, hm: 480 },
+        '1,3': { x: 1065, y: 1730, z: -20, ry: 0, wd: 840, hd: 490, wm: 324, hm: 470 },
+        '2,0': { x: 2160, y: -35,  z: -25, ry: 0, wd: 820, hd: 480, wm: 324, hm: 460 },
+        '2,1': { x: 2130, y: 530,  z: 25,  ry: 0, wd: 840, hd: 490, wm: 324, hm: 470 },
+        '2,2': { x: 2180, y: 1100, z: -20, ry: 0, wd: 840, hd: 490, wm: 324, hm: 470 },
+        '2,3': { x: 2145, y: 1670, z: 20,  ry: 0, wd: 820, hd: 490, wm: 324, hm: 470 },
+        '3,0': { x: 3240, y: 15,   z: -20, ry: 0, wd: 780, hd: 460, wm: 324, hm: 440 },
+        '3,1': { x: 3210, y: 540,  z: 25,  ry: 0, wd: 820, hd: 470, wm: 324, hm: 450 },
+        '3,2': { x: 3255, y: 1080, z: -20, ry: 0, wd: 760, hd: 420, wm: 324, hm: 400 }
+      };
+
+      var tabPageCounts = [2, 4, 4, 3];
+      var tabLastPage = [0, 0, 0, 0];
+      var curTab = 0;
+      var curPage = 0;
+      var overviewMode = false;
+      var freeRoam = false;
+      var zoomFactor = 1.0;
+      var mouseParallaxX = 0;
+      var mouseParallaxY = 0;
+      var velX = 0;
+      var velY = 0;
+
+      // Real Three.js WebGL Scene
+      var hasWebGL = false;
+      var scene, camera, renderer, gridPrimary, gridDeep;
+      var fov = 48;
+
+      if (window.THREE) {
+        scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x121317, 0.00016);
+        camera = new THREE.PerspectiveCamera(fov, root.clientWidth / root.clientHeight, 10, 14000);
+        try {
+          renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+          renderer.setSize(root.clientWidth, root.clientHeight);
+          renderer.setClearColor(0x121317, 1);
+          hasWebGL = true;
+
+          gridPrimary = new THREE.GridHelper(11000, 130, 0x557BAF, 0x22262E);
+          gridPrimary.rotation.x = Math.PI / 2;
+          gridPrimary.position.set(1620, -550, -180);
+          scene.add(gridPrimary);
+
+          gridDeep = new THREE.GridHelper(13000, 85, 0x3A475C, 0x1A1C1F);
+          gridDeep.rotation.x = Math.PI / 2;
+          gridDeep.position.set(1620, -550, -520);
+          scene.add(gridDeep);
+        } catch (err) {
+          hasWebGL = false;
+        }
+      }
+
+      var camPos = { x: 0, y: 0, z: 980 };
+      var camTarget = { x: 0, y: 0, z: 980 };
+      var lookAtCur = { x: 0, y: 0, z: 0 };
+      var lookAtTarget = { x: 0, y: 0, z: 0 };
+      var hdrPos = { x: 0, y: 312, z: 28 };
+      var hdrTarget = { x: 0, y: 312, z: 28 };
+
+      function isMobile() { return root.clientWidth < 768; }
+
+      function getBaseZ(aw, ah) {
+        var vw = root.clientWidth;
+        var vh = root.clientHeight;
+        var rad = (fov * Math.PI) / 180;
+        var aspect = vw / vh;
+        var distForW = ((aw / 0.80) / 2) / (Math.tan(rad / 2) * aspect);
+        var distForH = (((ah + 110) / 0.84) / 2) / Math.tan(rad / 2);
+        return Math.max(distForW, distForH);
+      }
+
+      function syncNodeSizes() {
+        var mobile = isMobile();
+        nodeEls.forEach(function (el) {
+          var key = el.getAttribute('data-t') + ',' + el.getAttribute('data-p');
+          var cfg = coords[key];
+          if (!cfg) return;
+          el.style.width = (mobile ? cfg.wm : cfg.wd) + 'px';
+          el.style.height = 'auto';
+          el.style.minHeight = (mobile ? cfg.hm : cfg.hd) + 'px';
+        });
+        for (var t = 0; t < tabPageCounts.length; t++) {
+          var baseCfg = coords[t + ',0'];
+          if (!baseCfg) continue;
+          var curY = baseCfg.y;
+          for (var p = 0; p < tabPageCounts[t]; p++) {
+            var k = t + ',' + p;
+            var c = coords[k];
+            var elP = document.querySelector('[data-t="' + t + '"][data-p="' + p + '"]');
+            if (!c || !elP) continue;
+            var hP = elP.offsetHeight || (mobile ? c.hm : c.hd);
+            if (p > 0) {
+              c.y = curY + Math.round(hP / 2);
+            }
+            curY = c.y + Math.round(hP / 2) + (mobile ? 56 : 72);
+          }
+        }
+        delete cssCamera.dataset.lastOv;
+      }
+
+      function computeCameraForTarget() {
+        var mobile = isMobile();
+        syncNodeSizes();
+
+        var activeKey = curTab + ',' + curPage;
+        var activeCfg = coords[activeKey];
+        var activeEl = document.querySelector('[data-t="' + curTab + '"][data-p="' + curPage + '"]');
+        var aw = mobile ? activeCfg.wm : activeCfg.wd;
+        var ah = (activeEl && activeEl.offsetHeight) ? activeEl.offsetHeight : (mobile ? activeCfg.hm : activeCfg.hd);
+
+        floatingHeader.style.width = Math.min(aw, mobile ? 324 : 900) + 'px';
+
+        if (overviewMode) {
+          camTarget.x = 1620;
+          camTarget.y = -720;
+          camTarget.z = (mobile ? 5800 : 3800) / zoomFactor;
+          lookAtTarget.x = 1620;
+          lookAtTarget.y = -720;
+          lookAtTarget.z = 0;
+        } else if (freeRoam) {
+          var baseZFree = getBaseZ(mobile ? 324 : 840, mobile ? 480 : 500);
+          camTarget.z = baseZFree / zoomFactor;
+          lookAtTarget.x = camTarget.x;
+          lookAtTarget.y = camTarget.y;
+          lookAtTarget.z = 0;
+        } else {
+          var baseZ = getBaseZ(aw, ah);
+          camTarget.x = activeCfg.x;
+          camTarget.y = -activeCfg.y + 20;
+          camTarget.z = activeCfg.z + (baseZ / zoomFactor);
+          lookAtTarget.x = activeCfg.x;
+          lookAtTarget.y = -activeCfg.y + 20;
+          lookAtTarget.z = activeCfg.z;
+          hdrTarget.x = activeCfg.x;
+          hdrTarget.y = -activeCfg.y + ah / 2 + 40;
+          hdrTarget.z = activeCfg.z + 28;
+        }
+      }
+
+      function evaluateDynamicFocus() {
+        var mobile = isMobile();
+        var focused = [];
+        var nearest = null;
+        var nearestDist = Infinity;
+
+        nodeEls.forEach(function (el) {
+          var t = Number(el.getAttribute('data-t'));
+          var p = Number(el.getAttribute('data-p'));
+          var key = t + ',' + p;
+          var cfg = coords[key];
+          if (!cfg) return;
+          var w = mobile ? cfg.wm : cfg.wd;
+          var h = el.offsetHeight || (mobile ? cfg.hm : cfg.hd);
+          var distCenter = Math.hypot(camPos.x - cfg.x, -camPos.y - cfg.y);
+          if (distCenter < nearestDist) {
+            nearestDist = distCenter;
+            nearest = { el: el, t: t, p: p, cfg: cfg, w: w, h: h };
+          }
+
+          var isAct = false;
+          if (!overviewMode) {
+            if (!freeRoam) {
+              isAct = (t === curTab && p === curPage);
+            } else if (zoomFactor >= 0.55) {
+              var nx = Math.abs(camPos.x - cfg.x) / (w * 0.58);
+              var ny = Math.abs(-camPos.y - cfg.y) / (h * 0.58);
+              isAct = Math.max(nx, ny) < 1.12;
+            }
+          }
+
+          if (isAct) {
+            focused.push({ el: el, t: t, p: p, cfg: cfg, w: w, h: h });
+          }
+
+          el.style.opacity = (isAct || overviewMode) ? '1' : '0.78';
+          var surf = el.querySelector('.tile-surface') || el;
+          if (isAct) {
+            el.classList.add('is-focused');
+            surf.classList.add('border-dark-primary');
+            surf.classList.remove('border-dark-outline-variant');
+          } else {
+            el.classList.remove('is-focused');
+            surf.classList.remove('border-dark-primary');
+            surf.classList.add('border-dark-outline-variant');
+          }
+        });
+
+        if (freeRoam && nearest) {
+          curTab = nearest.t;
+          curPage = nearest.p;
+        }
+
+        if (overviewMode || freeRoam) {
+          if (!overviewMode && focused.length >= 1) {
+            var sumX = 0;
+            var maxTopY = -Infinity;
+            var maxZ = -Infinity;
+            focused.forEach(function (item) {
+              sumX += item.cfg.x;
+              var topY = -item.cfg.y + item.h / 2 + 40;
+              if (topY > maxTopY) maxTopY = topY;
+              if (item.cfg.z + 28 > maxZ) maxZ = item.cfg.z + 28;
+            });
+            hdrTarget.x = sumX / focused.length;
+            hdrTarget.y = maxTopY;
+            hdrTarget.z = maxZ;
+          } else {
+            var rad = (fov * Math.PI) / 180;
+            var hdrZ = Math.max(28, camPos.z - (mobile ? 1150 : 920));
+            var visHalfH = Math.max(120, (camPos.z - hdrZ) * Math.tan(rad / 2));
+            hdrTarget.x = camPos.x;
+            hdrTarget.y = camPos.y + visHalfH * 0.78;
+            hdrTarget.z = hdrZ;
+          }
+        }
+      }
+
+      function updateUI() {
+        if (zoomLabel) zoomLabel.textContent = overviewMode ? 'ALL' : Math.round(zoomFactor * 100) + '%';
+        evaluateDynamicFocus();
+      }
+
+      window.goTo = function (t, p) {
+        curTab = ((t % tabPageCounts.length) + tabPageCounts.length) % tabPageCounts.length;
+        var maxP = tabPageCounts[curTab] - 1;
+        curPage = Math.max(0, Math.min(maxP, p));
+        tabLastPage[curTab] = curPage;
+        overviewMode = false;
+        freeRoam = false;
+        velX = 0;
+        velY = 0;
+        computeCameraForTarget();
+        updateUI();
+      };
+
+      function epsilon(v) { return Math.abs(v) < 1e-10 ? 0 : v; }
+      function getCameraCSSMatrix(matrix) {
+        var e = matrix.elements;
+        return 'matrix3d(' +
+          epsilon(e[0]) + ',' + epsilon(-e[1]) + ',' + epsilon(e[2]) + ',' + epsilon(e[3]) + ',' +
+          epsilon(e[4]) + ',' + epsilon(-e[5]) + ',' + epsilon(e[6]) + ',' + epsilon(e[7]) + ',' +
+          epsilon(e[8]) + ',' + epsilon(-e[9]) + ',' + epsilon(e[10]) + ',' + epsilon(e[11]) + ',' +
+          epsilon(e[12]) + ',' + epsilon(-e[13]) + ',' + epsilon(e[14]) + ',' + epsilon(e[15]) + ')';
+      }
+
+      var tempObj = window.THREE ? new THREE.Object3D() : null;
+      var dragging = false;
+      var touchActive = false;
+
+      function animate() {
+        requestAnimationFrame(animate);
+
+        if (freeRoam && !dragging && !touchActive) {
+          if (Math.abs(velX) > 0.1 || Math.abs(velY) > 0.1) {
+            camTarget.x += velX;
+            camTarget.y += velY;
+            lookAtTarget.x = camTarget.x;
+            lookAtTarget.y = camTarget.y;
+            velX *= 0.90;
+            velY *= 0.90;
+          } else {
+            velX = 0;
+            velY = 0;
+          }
+        }
+
+        var lerp = freeRoam ? 0.16 : 0.09;
+        var tx = camTarget.x + mouseParallaxX;
+        var ty = camTarget.y + mouseParallaxY;
+        var tz = camTarget.z;
+        camPos.x = Math.abs(tx - camPos.x) < 0.05 ? tx : camPos.x + (tx - camPos.x) * lerp;
+        camPos.y = Math.abs(ty - camPos.y) < 0.05 ? ty : camPos.y + (ty - camPos.y) * lerp;
+        camPos.z = Math.abs(tz - camPos.z) < 0.05 ? tz : camPos.z + (tz - camPos.z) * lerp;
+
+        lookAtCur.x = Math.abs(lookAtTarget.x - lookAtCur.x) < 0.05 ? lookAtTarget.x : lookAtCur.x + (lookAtTarget.x - lookAtCur.x) * lerp;
+        lookAtCur.y = Math.abs(lookAtTarget.y - lookAtCur.y) < 0.05 ? lookAtTarget.y : lookAtCur.y + (lookAtTarget.y - lookAtCur.y) * lerp;
+        lookAtCur.z = Math.abs(lookAtTarget.z - lookAtCur.z) < 0.05 ? lookAtTarget.z : lookAtCur.z + (lookAtTarget.z - lookAtCur.z) * lerp;
+
+        if (freeRoam || overviewMode) {
+          evaluateDynamicFocus();
+        }
+
+        hdrPos.x = Math.abs(hdrTarget.x - hdrPos.x) < 0.05 ? hdrTarget.x : hdrPos.x + (hdrTarget.x - hdrPos.x) * 0.14;
+        hdrPos.y = Math.abs(hdrTarget.y - hdrPos.y) < 0.05 ? hdrTarget.y : hdrPos.y + (hdrTarget.y - hdrPos.y) * 0.14;
+        hdrPos.z = Math.abs(hdrTarget.z - hdrPos.z) < 0.05 ? hdrTarget.z : hdrPos.z + (hdrTarget.z - hdrPos.z) * 0.14;
+
+        if (window.THREE && camera) {
+          camera.position.set(camPos.x, camPos.y, camPos.z);
+          camera.lookAt(lookAtCur.x, lookAtCur.y, lookAtCur.z);
+          camera.updateMatrixWorld();
+
+          if (hasWebGL && renderer) renderer.render(scene, camera);
+
+          var vw = root.clientWidth;
+          var vh = root.clientHeight;
+          var fovPx = Math.round(0.5 / Math.tan((fov * Math.PI) / 360) * vh);
+          var camStr = 'translate3d(0,0,' + fovPx + 'px)' + getCameraCSSMatrix(camera.matrixWorldInverse) + 'translate3d(' + Math.round(vw / 2) + 'px,' + Math.round(vh / 2) + 'px, 0)';
+          if (cssCamera.dataset.lastTransform !== camStr) {
+            cssViewport.style.perspective = fovPx + 'px';
+            cssCamera.style.transform = camStr;
+            cssCamera.dataset.lastTransform = camStr;
+          }
+
+          var ovKey = overviewMode ? '1' : '0';
+          if (cssCamera.dataset.lastOv !== ovKey) {
+            cssCamera.dataset.lastOv = ovKey;
+            nodeEls.forEach(function (el) {
+              var key = el.getAttribute('data-t') + ',' + el.getAttribute('data-p');
+              var cfg = coords[key];
+              if (!cfg) return;
+              tempObj.position.set(cfg.x, -cfg.y, cfg.z);
+              tempObj.rotation.set(0, overviewMode ? 0 : cfg.ry, 0);
+              tempObj.updateMatrix();
+              var m = tempObj.matrix.elements;
+              el.style.transform = 'translate3d(-50%, -50%, 0) matrix3d(' +
+                epsilon(m[0]) + ',' + epsilon(m[1]) + ',' + epsilon(m[2]) + ',' + epsilon(m[3]) + ',' +
+                epsilon(-m[4]) + ',' + epsilon(-m[5]) + ',' + epsilon(-m[6]) + ',' + epsilon(-m[7]) + ',' +
+                epsilon(m[8]) + ',' + epsilon(m[9]) + ',' + epsilon(m[10]) + ',' + epsilon(m[11]) + ',' +
+                epsilon(m[12]) + ',' + epsilon(m[13]) + ',' + epsilon(m[14]) + ',' + epsilon(m[15]) + ')';
+            });
+          }
+
+          var hdrKey = hdrPos.x.toFixed(2) + ',' + hdrPos.y.toFixed(2) + ',' + hdrPos.z.toFixed(2);
+          if (floatingHeader.dataset.lastHdr !== hdrKey) {
+            floatingHeader.dataset.lastHdr = hdrKey;
+            tempObj.position.set(hdrPos.x, hdrPos.y, hdrPos.z);
+            tempObj.rotation.set(0, 0, 0);
+            tempObj.updateMatrix();
+            var hm = tempObj.matrix.elements;
+            floatingHeader.style.transform = 'translate3d(-50%, -50%, 0) matrix3d(' +
+              epsilon(hm[0]) + ',' + epsilon(hm[1]) + ',' + epsilon(hm[2]) + ',' + epsilon(hm[3]) + ',' +
+              epsilon(-hm[4]) + ',' + epsilon(-hm[5]) + ',' + epsilon(-hm[6]) + ',' + epsilon(-hm[7]) + ',' +
+              epsilon(hm[8]) + ',' + epsilon(hm[9]) + ',' + epsilon(hm[10]) + ',' + epsilon(hm[11]) + ',' +
+              epsilon(hm[12]) + ',' + epsilon(hm[13]) + ',' + epsilon(hm[14]) + ',' + epsilon(hm[15]) + ')';
+          }
+        } else {
+          var vwF = root.clientWidth;
+          var vhF = root.clientHeight;
+          var fovPxF = Math.round(0.5 / Math.tan((fov * Math.PI) / 360) * vhF);
+          var camStrF = 'translate3d(' + Math.round(vwF / 2 - camPos.x) + 'px,' + Math.round(vhF / 2 + camPos.y) + 'px,' + Math.round(fovPxF - camPos.z) + 'px)';
+          if (cssCamera.dataset.lastTransform !== camStrF) {
+            cssViewport.style.perspective = fovPxF + 'px';
+            cssCamera.style.transform = camStrF;
+            cssCamera.dataset.lastTransform = camStrF;
+          }
+          var ovKeyF = overviewMode ? '1' : '0';
+          if (cssCamera.dataset.lastOv !== ovKeyF) {
+            cssCamera.dataset.lastOv = ovKeyF;
+            nodeEls.forEach(function (el) {
+              var key = el.getAttribute('data-t') + ',' + el.getAttribute('data-p');
+              var cfg = coords[key];
+              if (!cfg) return;
+              el.style.transform = 'translate3d(-50%, -50%, 0) translate3d(' + cfg.x + 'px,' + cfg.y + 'px,' + cfg.z + 'px) rotateY(' + (overviewMode ? 0 : cfg.ry) + 'rad)';
+            });
+          }
+          var hdrKeyF = hdrPos.x.toFixed(1) + ',' + hdrPos.y.toFixed(1) + ',' + hdrPos.z.toFixed(1);
+          if (floatingHeader.dataset.lastHdr !== hdrKeyF) {
+            floatingHeader.dataset.lastHdr = hdrKeyF;
+            floatingHeader.style.transform = 'translate3d(-50%, -50%, 0) translate3d(' + hdrPos.x + 'px,' + (-hdrPos.y) + 'px,' + hdrPos.z + 'px)';
+          }
+        }
+      }
+
+      var didDrag = false;
+      nodeEls.forEach(function (el) {
+        el.addEventListener('click', function () {
+          if (didDrag) return;
+          var t = Number(el.getAttribute('data-t'));
+          var p = Number(el.getAttribute('data-p'));
+          if (overviewMode || freeRoam || t !== curTab || p !== curPage) window.goTo(t, p);
+        });
+      });
+
+      document.getElementById('cam-left').addEventListener('click', function () {
+        var nextT = ((curTab - 1) + tabPageCounts.length) % tabPageCounts.length;
+        window.goTo(nextT, tabLastPage[nextT] || 0);
+      });
+      document.getElementById('cam-right').addEventListener('click', function () {
+        var nextT = (curTab + 1) % tabPageCounts.length;
+        window.goTo(nextT, tabLastPage[nextT] || 0);
+      });
+      document.getElementById('cam-up').addEventListener('click', function () {
+        if (curPage > 0) window.goTo(curTab, curPage - 1);
+      });
+      document.getElementById('cam-down').addEventListener('click', function () {
+        if (curPage < tabPageCounts[curTab] - 1) window.goTo(curTab, curPage + 1);
+      });
+
+      document.getElementById('zoom-in').addEventListener('click', function () {
+        overviewMode = false;
+        zoomFactor = Math.min(1.85, zoomFactor + 0.18);
+        computeCameraForTarget();
+        updateUI();
+      });
+      document.getElementById('zoom-out').addEventListener('click', function () {
+        overviewMode = false;
+        zoomFactor = Math.max(0.45, zoomFactor - 0.18);
+        computeCameraForTarget();
+        updateUI();
+      });
+      document.getElementById('btn-overview').addEventListener('click', function () {
+        overviewMode = !overviewMode;
+        freeRoam = false;
+        if (!overviewMode) zoomFactor = 1.0;
+        computeCameraForTarget();
+        updateUI();
+      });
+
+      window.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          var nt = (curTab + 1) % tabPageCounts.length;
+          window.goTo(nt, tabLastPage[nt] || 0);
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          var pt = ((curTab - 1) + tabPageCounts.length) % tabPageCounts.length;
+          window.goTo(pt, tabLastPage[pt] || 0);
+        } else if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          if (curPage < tabPageCounts[curTab] - 1) window.goTo(curTab, curPage + 1);
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          if (curPage > 0) window.goTo(curTab, curPage - 1);
+        } else if (e.key === '+' || e.key === '=') {
+          overviewMode = false;
+          zoomFactor = Math.min(1.85, zoomFactor + 0.18);
+          computeCameraForTarget();
+          updateUI();
+        } else if (e.key === '-') {
+          overviewMode = false;
+          zoomFactor = Math.max(0.45, zoomFactor - 0.18);
+          computeCameraForTarget();
+          updateUI();
+        } else if (e.key === '0' || e.key === 'Escape') {
+          window.goTo(0, 0);
+        }
+      });
+
+      function enterFreeRoam() {
+        if (!freeRoam) {
+          freeRoam = true;
+          overviewMode = false;
+          mouseParallaxX = 0;
+          mouseParallaxY = 0;
+          computeCameraForTarget();
+        }
+      }
+
+      root.addEventListener('wheel', function (e) {
+        e.preventDefault();
+        if (e.ctrlKey || e.metaKey) {
+          overviewMode = false;
+          zoomFactor = Math.max(0.4, Math.min(1.85, zoomFactor - e.deltaY * 0.0025));
+          computeCameraForTarget();
+          updateUI();
+          return;
+        }
+        enterFreeRoam();
+        var panScale = 1.4 / Math.max(0.4, zoomFactor);
+        var dx = e.shiftKey && Math.abs(e.deltaX) < 1 ? e.deltaY : e.deltaX;
+        var dy = e.shiftKey && Math.abs(e.deltaX) < 1 ? 0 : e.deltaY;
+        camTarget.x += dx * panScale;
+        camTarget.y -= dy * panScale;
+        lookAtTarget.x = camTarget.x;
+        lookAtTarget.y = camTarget.y;
+        velX = 0;
+        velY = 0;
+        updateUI();
+      }, { passive: false });
+
+      var dragStartX = 0;
+      var dragStartY = 0;
+      root.addEventListener('mousedown', function (e) {
+        if (e.target.closest('button, a, aside, code, input, textarea')) return;
+        dragging = true;
+        didDrag = false;
+        dragStartX = e.clientX;
+        dragStartY = e.clientY;
+        velX = 0;
+        velY = 0;
+      });
+      window.addEventListener('mousemove', function (e) {
+        if (dragging) {
+          var dx = e.clientX - dragStartX;
+          var dy = e.clientY - dragStartY;
+          if (Math.hypot(dx, dy) > 4) didDrag = true;
+          if (didDrag) {
+            enterFreeRoam();
+            var panScale = 1.5 / Math.max(0.4, zoomFactor);
+            camTarget.x -= dx * panScale;
+            camTarget.y += dy * panScale;
+            lookAtTarget.x = camTarget.x;
+            lookAtTarget.y = camTarget.y;
+            velX = -dx * panScale * 0.6;
+            velY = dy * panScale * 0.6;
+            dragStartX = e.clientX;
+            dragStartY = e.clientY;
+            updateUI();
+          }
+          return;
+        }
+        if (!overviewMode && !freeRoam) {
+          mouseParallaxX = ((e.clientX / root.clientWidth) - 0.5) * 32;
+          mouseParallaxY = -((e.clientY / root.clientHeight) - 0.5) * 20;
+        }
+      });
+      window.addEventListener('mouseup', function () {
+        dragging = false;
+        setTimeout(function () { didDrag = false; }, 40);
+      });
+
+      var touchLastX = 0;
+      var touchLastY = 0;
+      var pinchStartDist = 0;
+      var pinchStartZoom = 1;
+      root.addEventListener('touchstart', function (e) {
+        if (e.target.closest('button, a, aside, code, input, textarea')) return;
+        touchActive = true;
+        didDrag = false;
+        velX = 0;
+        velY = 0;
+        if (e.touches.length === 1) {
+          touchLastX = e.touches[0].clientX;
+          touchLastY = e.touches[0].clientY;
+        } else if (e.touches.length === 2) {
+          pinchStartDist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+          pinchStartZoom = zoomFactor;
+        }
+      }, { passive: true });
+      root.addEventListener('touchmove', function (e) {
+        if (e.touches.length === 1 && touchActive) {
+          var dx = e.touches[0].clientX - touchLastX;
+          var dy = e.touches[0].clientY - touchLastY;
+          if (Math.hypot(dx, dy) > 4) didDrag = true;
+          if (didDrag) {
+            enterFreeRoam();
+            var panScale = 1.6 / Math.max(0.4, zoomFactor);
+            camTarget.x -= dx * panScale;
+            camTarget.y += dy * panScale;
+            lookAtTarget.x = camTarget.x;
+            lookAtTarget.y = camTarget.y;
+            velX = -dx * panScale * 0.65;
+            velY = dy * panScale * 0.65;
+            touchLastX = e.touches[0].clientX;
+            touchLastY = e.touches[0].clientY;
+            updateUI();
+          }
+        } else if (e.touches.length === 2) {
+          var dist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+          if (pinchStartDist > 0) {
+            overviewMode = false;
+            zoomFactor = Math.max(0.4, Math.min(1.85, pinchStartZoom * (dist / pinchStartDist)));
+            computeCameraForTarget();
+            updateUI();
+          }
+        }
+      }, { passive: true });
+      root.addEventListener('touchend', function () {
+        touchActive = false;
+        pinchStartDist = 0;
+        setTimeout(function () { didDrag = false; }, 40);
+      });
+
+      window.addEventListener('resize', function () {
+        if (hasWebGL && renderer && camera) {
+          camera.aspect = root.clientWidth / root.clientHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(root.clientWidth, root.clientHeight);
+        }
+        computeCameraForTarget();
+      });
+
+      // Pure Square Cursor (from user spec) + Geometric Click Shockwave
+      var polyPulse = 0;
+      (function () {
+        if (!window.matchMedia || !window.matchMedia('(pointer: fine)').matches) return;
+        var dot = document.getElementById('cursorDot');
+        if (!dot) return;
+
+        var mouseX = innerWidth / 2, mouseY = innerHeight / 2;
+        var dotX = mouseX, dotY = mouseY;
+        var lastTime = performance.now();
+        var snapTarget = null;
+        var hoverTimeout = null;
+        var selecting = false;
+        var isMouseDown = false;
+        var dragStartX = 0, dragStartY = 0;
+        var activeTextTarget = null;
+        var targetCaretY = 0, lastValidY = 0;
+        var idleTimer = null;
+        var STIFFNESS = 0.15;
+        var INTERACTIVE = 'a, button, input, textarea, select, [role="button"], label';
+        var TEXT_TAGS = new Set([
+          'P','SPAN','A','H1','H2','H3','H4','H5','H6','LI','TD','TH','LABEL',
+          'DIV','BLOCKQUOTE','PRE','CODE','EM','STRONG','SMALL','B','I','U'
+        ]);
+
+        function applySnap(el) {
+          var r = el.getBoundingClientRect();
+          var pad = 4;
+          dot.style.transform = 'none';
+          dot.style.left   = (r.left   - pad) + 'px';
+          dot.style.top    = (r.top    - pad) + 'px';
+          dot.style.width  = (r.width  + pad * 2) + 'px';
+          dot.style.height = (r.height + pad * 2) + 'px';
+          dot.classList.add('is-snap');
+        }
+        function clearSnap() {
+          dot.classList.remove('is-snap');
+          dot.style.left = '';
+          dot.style.top = '';
+          dot.style.width = '';
+          dot.style.height = '';
+          dot.style.transform = '';
+          dotX = mouseX;
+          dotY = mouseY;
+          dot.style.transform = 'translate3d(' + dotX + 'px, ' + dotY + 'px, 0)';
+        }
+        function applyCaretStyle(el) {
+          var style = window.getComputedStyle(el);
+          var fontSize = parseFloat(style.fontSize) || 16;
+          var caretHeight = fontSize * 1.25;
+          var caretWidth = Math.max(2, fontSize * 0.12);
+          dot.classList.add('is-caret');
+          dot.style.width = caretWidth + 'px';
+          dot.style.height = caretHeight + 'px';
+        }
+        function clearCaret() {
+          dot.classList.remove('is-caret');
+          dot.style.width = '';
+          dot.style.height = '';
+        }
+        function updateMagneticCaret() {
+          var range = null;
+          if (document.caretRangeFromPoint) {
+            range = document.caretRangeFromPoint(mouseX, mouseY);
+          } else if (document.caretPositionFromPoint) {
+            var pos = document.caretPositionFromPoint(mouseX, mouseY);
+            if (pos) {
+              range = document.createRange();
+              range.setStart(pos.offsetNode, pos.offset);
+              range.setEnd(pos.offsetNode, pos.offset);
+            }
+          }
+          var isValid = false;
+          if (range) {
+            var rect = range.getBoundingClientRect();
+            if (rect.height === 0 && range.startContainer) {
+              try {
+                var tempRange = document.createRange();
+                tempRange.setStart(range.startContainer, range.startOffset);
+                tempRange.setEnd(range.startContainer, Math.min(range.startOffset + 1, range.startContainer.length));
+                rect = tempRange.getBoundingClientRect();
+              } catch (e) {}
+            }
+            if (rect.height > 0) {
+              var style = window.getComputedStyle(range.startContainer.parentElement || document.body);
+              var fontSize = parseFloat(style.fontSize) || 16;
+              lastValidY = rect.top + (rect.height / 2) - (fontSize * 0.1);
+              isValid = true;
+            }
+          }
+          return (isValid || lastValidY > 0) ? lastValidY : mouseY;
+        }
+
+        document.addEventListener('mousemove', function (e) {
+          mouseX = e.clientX;
+          mouseY = e.clientY;
+          dot.classList.remove('is-idle');
+          clearTimeout(idleTimer);
+          idleTimer = setTimeout(function () { dot.classList.add('is-idle'); }, 2000);
+
+          if (!selecting && !isMouseDown) {
+            var hoveredEl = document.elementFromPoint(mouseX, mouseY);
+            var el = hoveredEl ? hoveredEl.closest(INTERACTIVE) : null;
+            if (el) {
+              if (snapTarget !== el) {
+                clearTimeout(hoverTimeout);
+                hoverTimeout = setTimeout(function () {
+                  snapTarget = el;
+                  applySnap(el);
+                }, 80);
+              }
+            } else {
+              clearTimeout(hoverTimeout);
+              if (snapTarget) {
+                snapTarget = null;
+                clearSnap();
+              }
+            }
+          }
+          if (isMouseDown && selecting) {
+            targetCaretY = updateMagneticCaret();
+          }
+        });
+
+        document.addEventListener('mousedown', function (e) {
+          isMouseDown = true;
+          clearTimeout(hoverTimeout);
+          dragStartX = e.clientX;
+          dragStartY = e.clientY;
+          var targetEl = e.target;
+          var interactiveEl = targetEl.closest(INTERACTIVE);
+          var isInput = targetEl.tagName === 'INPUT' || targetEl.tagName === 'TEXTAREA';
+          if (interactiveEl && !isInput) {
+            snapTarget = interactiveEl;
+            dot.classList.add('is-pressed');
+            applySnap(snapTarget);
+            return;
+          }
+          var canSelect = isInput || Boolean(targetEl.closest('code, pre, [data-selectable="true"]'));
+          if (canSelect) {
+            dot.dataset.pendingSelect = 'true';
+            activeTextTarget = targetEl;
+          } else {
+            dot.classList.add('is-pressed');
+            dot.dataset.pendingSelect = 'false';
+          }
+        });
+
+        document.addEventListener('mousemove', function (e) {
+          if (isMouseDown && dot.dataset.pendingSelect === 'true' && !selecting) {
+            var dx = e.clientX - dragStartX;
+            var dy = e.clientY - dragStartY;
+            if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
+              selecting = true;
+              dot.dataset.pendingSelect = 'false';
+              if (snapTarget) {
+                snapTarget = null;
+                clearSnap();
+              }
+              applyCaretStyle(activeTextTarget);
+              lastValidY = mouseY;
+              targetCaretY = mouseY;
+              dotX = mouseX;
+              dotY = mouseY;
+            }
+          }
+        });
+
+        document.addEventListener('mouseup', function () {
+          isMouseDown = false;
+          dot.dataset.pendingSelect = 'false';
+          activeTextTarget = null;
+          if (selecting) {
+            selecting = false;
+            clearCaret();
+          }
+          dot.classList.remove('is-pressed');
+          if (snapTarget) {
+            applySnap(snapTarget);
+          }
+        });
+
+        function animateCursor(time) {
+          var dt = time - lastTime;
+          lastTime = time;
+          if (!snapTarget) {
+            if (isMouseDown && selecting) {
+              var dragFactor = 0.35;
+              dotX += (mouseX - dotX) * dragFactor;
+              dotY += (targetCaretY - dotY) * dragFactor;
+              dot.style.transform = 'translate3d(' + dotX + 'px, ' + dotY + 'px, 0)';
+            } else {
+              var factor = 1 - Math.pow(1 - STIFFNESS, dt / 16.66);
+              dotX += (mouseX - dotX) * factor;
+              dotY += (mouseY - dotY) * factor;
+              dot.style.transform = 'translate3d(' + dotX + 'px, ' + dotY + 'px, 0)';
+            }
+          }
+          requestAnimationFrame(animateCursor);
+        }
+        requestAnimationFrame(animateCursor);
+      })();
+
+      function spawnClickPulse(x, y) {
+        var ring = document.createElement('span');
+        ring.className = 'click-pulse-ring';
+        ring.style.left = x + 'px';
+        ring.style.top = y + 'px';
+        document.body.appendChild(ring);
+
+        var cross = document.createElement('span');
+        cross.className = 'click-pulse-cross';
+        cross.style.left = x + 'px';
+        cross.style.top = y + 'px';
+        document.body.appendChild(cross);
+
+        polyPulse = 1.0;
+        setTimeout(function () {
+          if (ring.parentNode) ring.parentNode.removeChild(ring);
+          if (cross.parentNode) cross.parentNode.removeChild(cross);
+        }, 480);
+      }
+
+      document.addEventListener('click', function (e) {
+        var btn = e.target && e.target.closest('button, a');
+        if (btn && typeof e.clientX === 'number' && (e.clientX !== 0 || e.clientY !== 0)) {
+          spawnClickPulse(e.clientX, e.clientY);
+        }
+      }, true);
+
+      computeCameraForTarget();
+      camPos.x = camTarget.x; camPos.y = camTarget.y; camPos.z = camTarget.z;
+      lookAtCur.x = lookAtTarget.x; lookAtCur.y = lookAtTarget.y; lookAtCur.z = lookAtTarget.z;
+      hdrPos.x = hdrTarget.x; hdrPos.y = hdrTarget.y; hdrPos.z = hdrTarget.z;
+      updateUI();
+      animate();
+    })();
+  
+      // Deep link: index.html#1,2 opens track 1 page 2
+      (function () {
+        var h = (location.hash || '').replace('#', '');
+        var m = h.split(',');
+        if (m.length === 2 && !isNaN(+m[0]) && !isNaN(+m[1])) {
+          setTimeout(function () { window.goTo(+m[0], +m[1]); }, 80);
+        }
+      })();
+</script>
+</body>
+</html>
